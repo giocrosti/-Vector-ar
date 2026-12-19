@@ -21,7 +21,7 @@ public struct ScanCoverage: Sendable, Equatable {
     }
 }
 
-private struct VoxelIndex: Hashable, Sendable {
+struct VoxelIndex: Hashable, Sendable {
     var x: Int
     var y: Int
     var z: Int
@@ -77,7 +77,13 @@ public struct ScanOccupancyGrid: Sendable {
 
     public func state(at point: SIMD3<Float>) -> OccupancyState {
         guard let index = index(at: point) else { return .unknown }
-        return cells[index] ?? .unknown
+        return state(at: index)
+    }
+
+    func state(at index: VoxelIndex) -> OccupancyState { cells[index] ?? .unknown }
+
+    func center(of index: VoxelIndex) -> SIMD3<Float> {
+        (SIMD3(Float(index.x), Float(index.y), Float(index.z)) + SIMD3(repeating: 0.5)) * resolution
     }
 
     /// Certifies the entire swept volume, including a stationary sphere. Each
@@ -215,7 +221,7 @@ public struct ScanOccupancyGrid: Sendable {
             && (-halfCells.z..<halfCells.z).contains(index.z)
     }
 
-    private func index(at point: SIMD3<Float>) -> VoxelIndex? {
+    func index(at point: SIMD3<Float>) -> VoxelIndex? {
         guard isFinite(point) else { return nil }
         let scaled = point / resolution
         guard (0..<3).allSatisfy({

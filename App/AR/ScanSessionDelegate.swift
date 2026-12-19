@@ -7,6 +7,7 @@ import simd
 /// enqueued there too. Only immutable snapshots leave the queue, never ARFrames.
 final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "it.vectorar.scan", qos: .userInitiated)
+    private let navigationQueue = DispatchQueue(label: "it.vectorar.navigation", qos: .userInitiated)
     private let publish: @MainActor @Sendable (Int, ScanSnapshot) -> Void
     private var revision = 0
     private var status: ScanSnapshot
@@ -350,6 +351,64 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
                 guard canEvaluateArena else { continuation.resume(returning: .blocked); return }
                 continuation.resume(returning: ArenaCollision.shot(origin: origin, direction: direction,
                     targetCenter: center, targetRadius: radius, meshes: collisionMeshes, grid: grid, maxDistance: 5))
+            }
+        }
+    }
+
+    func planTargetPath(from position: SIMD3<Float>, player: SIMD3<Float>, state: DroneState,
+                        radius: Float, margin: Float) async -> [SIMD3<Float>]? {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                guard canEvaluateArena else { continuation.resume(returning: nil); return }
+                let observed = grid
+                let colliders = collisionMeshes
+                // Path search uses immutable values on its own queue. Every step
+                // is revalidated against live observations before execution.
+                navigationQueue.async {
+                    let delta = position - player
+                    let away = SIMD3<Float>(delta.x, 0, delta.z)
+                    let axis = simd_length_squared(away) > 0.001 ? simd_normalize(away) : SIMD3<Float>(1, 0, 0)
+                    let side = SIMD3<Float>(-axis.z, 0, axis.x)
+                    var directions: [SIMD3<Float>] = [axis, side, -side, -axis,
+                        simd_normalize(axis + side), simd_normalize(axis - side),
+                        simd_normalize(-axis + side), simd_normalize(-axis - side)]
+                    if state == .engage { directions.swapAt(0, 1) }
+                    let center = state == .search || state == .reposition ? player : position
+                    let radii: [Float] = state == .search || state == .reposition ? [1.5, 2.2] : [0.7, 1.2]
+                    let verticalOffsets: [Float] = [0, 0.25, -0.25]
+                    var attemptedRoutes = 0
+                    for range in radii {
+                        for direction in directions {
+                            for height in verticalOffsets {
+                                let goal = center + direction * range + SIMD3(0, height, 0)
+                                guard simd_distance(goal, player) >= 1.0,
+                                      ArenaCollision.canMove(from: goal, to: goal, radius: radius, margin: margin,
+                                                             meshes: colliders, grid: observed) else { continue }
+                                if state == .evade && simd_distance(goal, player) <= simd_distance(position, player) { continue }
+                                if state == .search || state == .reposition || state == .engage || state == .reload {
+                                    let line = ArenaCollision.shot(origin: goal, direction: player - goal,
+                                        targetCenter: player, targetRadius: 0.15, meshes: colliders, grid: observed, maxDistance: 5)
+                                    if state == .reload {
+                                        guard line == .blocked else { continue }
+                                    } else {
+                                        guard line == .hit && simd_distance(goal, player) >= 1.2 && simd_distance(goal, player) <= 4 else { continue }
+                                    }
+                                }
+                                attemptedRoutes += 1
+                                if let path = ArenaNavigation.path(from: position, to: goal, radius: radius, margin: margin,
+                                                                   meshes: colliders, grid: observed, maxExpandedNodes: 1_200), !path.isEmpty {
+                                    continuation.resume(returning: path)
+                                    return
+                                }
+                                if attemptedRoutes >= 4 {
+                                    continuation.resume(returning: nil)
+                                    return
+                                }
+                            }
+                        }
+                    }
+                    continuation.resume(returning: nil)
+                }
             }
         }
     }

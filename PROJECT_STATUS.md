@@ -1,12 +1,17 @@
 # Stato del progetto
 
+## Milestone 3 — in corso
+
+- Integrazione della navigazione autonoma, gestione degli stati del drone, controllo della linea visiva, attacco del drone e movimento con accelerazione e margini di sicurezza.
+- Ricerca dei percorsi nel Core in sviluppo; test Swift e build macOS ancora da eseguire.
+
 ## Milestone 2 — completata (build e test automatici)
 
 - Implementati drone Scout procedurale, HUD e raggio centrati sul viewport AR, prova di tiro, generazione in spazio verificato, sweep continuo con margine di sicurezza, intersezioni e pausa per tracking/confini non sicuri.
 - I test sintetici 01–07 sono passati, incluso il modello matematico di occlusione parziale del test 04. Totale 24 XCTest e 7 Python su macOS. [Esecuzione 50555269335](https://github.com/giocrosti/-Vector-ar/actions/runs/50555269335).
 - IPA 0.3.0 verificato in `Build/Artifacts/Milestone2/VectorAR-unsigned.ipa` (465.009 byte, SHA-256 `248fc07cdcc3284da392be13ceabbb994ad06ebb4971adf7e82f7799d7e04a96`).
 - Da verificare su iPhone l'occlusione visiva, la precisione della mesh durante le collisioni e la possibilità di generare droni in stanze reali. Warning non bloccanti nel costruttore del modello, da rimuovere durante l'evoluzione del rendering.
-- Prossimo obiettivo: Milestone 3, navigazione autonoma e comportamento dei droni. Milestone 3–7 ancora da implementare.
+- Milestone 3 in sviluppo. Milestone 4–7 ancora da implementare.
 
 ## Milestone 1 — completata (build e test automatici)
 

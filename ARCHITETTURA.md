@@ -27,6 +27,13 @@
 - `PracticeSession` gestisce un drone, punteggio e tiro. Il raggio è generato dal centro effettivo del viewport AR; la visualizzazione del drone usa RealityKit e la sua occlusione ambientale.
 - `ArenaSafety` centralizza le condizioni che consentono il gioco. Un tracking limitato o un confine non sicuro attiva la pausa e rimuove il bersaglio finché l'utente riprende.
 
+## Milestone 3
+
+- `ArenaNavigation` usa una ricerca A* tridimensionale limitata alle celle osservate, con verifica dei singoli collegamenti per il raggio e il margine del drone e semplificazione sicura del percorso.
+- `DroneBehavior` decide azioni, percorso e ingaggio con una macchina a stati. `DroneMotion` calcola passi con accelerazione, decelerazione e separazione dagli altri droni.
+- `DroneAutonomy` conserva il percorso e lo invalida quando cambia l'obiettivo, la linea visiva o l'esecuzione di un passo non è sicura. Le rotazioni del modello sono interpolate.
+- I colpi del drone al giocatore passano attraverso lo stesso motore di verifica dei colpi del giocatore.
+
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.

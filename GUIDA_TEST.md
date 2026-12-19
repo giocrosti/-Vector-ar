@@ -41,4 +41,10 @@ Prove su iPhone:
 3. Usa una barriera reale e successivamente una barriera virtuale. Verifica che la mesh nasconda la porzione del drone dietro la barriera reale e che i colpi da dietro un ostacolo vengano bloccati.
 4. Interrompi il tracking e controlla che il bersaglio sia rimosso e il tiro disabilitato. Riprendi solo quando la scena è di nuovo stabile.
 
-La resa dell'occlusione visiva, la precisione della geometria LiDAR e le prestazioni richiedono prove fisiche. La navigazione autonoma e le altre modalità sono previste nelle milestone successive.
+## Milestone 3
+
+Verifiche automatiche per ricerca A* tridimensionale, percorsi attorno ai muri e attraverso aperture, spazio sconosciuto, macchina a stati e separazione di droni con traiettorie convergenti.
+
+Su iPhone ripeti la prova con lo Scout autonomo e osserva che cerchi una posizione con visibilità sul giocatore, interrompa l'attacco dietro una copertura reale, si allontani dal giocatore se è troppo vicino e ricalcoli il percorso quando nuove osservazioni bloccano uno spostamento. Controlla la pausa per tracking e confini non sicuri e la riduzione di energia quando il drone colpisce. La prova in questa milestone usa un unico drone attivo; gli scenari con più droni vengono estesi nella Milestone 4.
+
+La resa dell'occlusione visiva, la precisione della geometria LiDAR, i tempi di ricerca e le prestazioni richiedono prove fisiche.

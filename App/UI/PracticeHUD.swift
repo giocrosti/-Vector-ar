@@ -11,6 +11,9 @@ struct PracticeHUD: View {
                         Text("Prova di tiro").font(.headline)
                         Text("Punti \(controller.practice.score) · Colpi \(controller.practice.shots) · A segno \(controller.practice.hits)")
                             .font(.caption.monospacedDigit())
+                        Text("Energia \(controller.practice.playerEnergy)% · Scout \(controller.practice.droneEnergy)%")
+                            .font(.caption.monospacedDigit())
+                        Text(controller.practice.droneState).font(.caption.weight(.medium)).foregroundStyle(.cyan)
                         Text(controller.snapshot.tracking).font(.caption)
                             .foregroundStyle(controller.snapshot.isTrackingNormal ? .green : .orange)
                     }
@@ -18,6 +21,7 @@ struct PracticeHUD: View {
                     Button(controller.practice.paused ? "Riprendi" : "Pausa") {
                         controller.setPracticePaused(!controller.practice.paused)
                     }
+                    .disabled(controller.practice.paused && (controller.practice.playerEnergy == 0 || !controller.snapshot.isReady))
                     Button("Termina", role: .destructive) { controller.stopPractice() }
                 }.padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
                 Spacer()
