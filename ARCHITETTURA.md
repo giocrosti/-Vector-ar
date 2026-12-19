@@ -13,6 +13,13 @@
 
 `project.yml` genera `VectorAR.xcodeproj` con lo scheme condiviso `VectorAR`. L'app dipende dal package locale `VectorARCore`, che può essere compilato e testato su macOS indipendentemente da iOS. Non sono presenti librerie applicative di terze parti.
 
+## Milestone 1
+
+- `App/AR` gestisce la sessione ARKit e la sua integrazione RealityKit, il tracking, i permessi, la diagnostica e il ripristino della mappa AR.
+- `App/Reconstruction` converte vertici e indici degli anchor in coordinate globali, e campiona la profondità filtrando le osservazioni a bassa affidabilità.
+- `ScanOccupancyGrid` in `VectorARCore` rappresenta l'occupazione sparsa di voxel nel volume delimitato. Le celle sconosciute restano tali finché raggi di profondità validi non forniscono evidenza, e una cella occupata non viene liberata da osservazioni successive durante la stessa scansione.
+- L'interfaccia SwiftUI usa un modello osservabile con snapshot dello stato. Il file diagnostico JSON è distinto dalla mappa privata salvata in locale.
+
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.

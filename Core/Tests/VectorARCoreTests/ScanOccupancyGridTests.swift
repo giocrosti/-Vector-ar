@@ -1,0 +1,85 @@
+import XCTest
+import VectorARCore
+
+final class ScanOccupancyGridTests: XCTestCase {
+    func testUnobservedSpaceIsUnknown() {
+        let grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(2, 2, 2))
+        XCTAssertEqual(grid.state(at: SIMD3(1, 0, 0)), .unknown)
+        XCTAssertEqual(grid.summary.observedFraction, 0)
+        XCTAssertEqual(grid.summary.freeVolumeCubicMeters, 0)
+    }
+
+    func testDepthRayMarksFreeSpaceAndSurfaceButNotSpaceBehind() {
+        var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(3, 3, 3))
+        grid.observe(camera: SIMD3(0.1, 0.1, 0.1), surface: SIMD3(1.6, 0.1, 0.1))
+        XCTAssertEqual(grid.state(at: SIMD3(0.1, 0.1, 0.1)), .free)
+        XCTAssertEqual(grid.state(at: SIMD3(1.1, 0.1, 0.1)), .free)
+        XCTAssertEqual(grid.state(at: SIMD3(1.6, 0.1, 0.1)), .occupied)
+        XCTAssertEqual(grid.state(at: SIMD3(2.1, 0.1, 0.1)), .unknown)
+        XCTAssertEqual(grid.state(at: SIMD3(1.1, 0.6, 0.1)), .unknown)
+        XCTAssertEqual(grid.summary.freeCells, 3)
+        XCTAssertEqual(grid.summary.occupiedCells, 1)
+        XCTAssertEqual(grid.summary.freeVolumeCubicMeters, 0.375, accuracy: 0.00001)
+        XCTAssertEqual(grid.summary.observedFraction, 4 / Double(12 * 12 * 12), accuracy: 0.00001)
+    }
+
+    func testOccupiedEvidenceTakesPrecedenceAndStopsFreeRay() {
+        var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(3, 3, 3))
+        grid.markOccupied(at: SIMD3(0.6, 0.1, 0.1))
+        grid.observe(camera: SIMD3(0.1, 0.1, 0.1), surface: SIMD3(2.1, 0.1, 0.1))
+        XCTAssertEqual(grid.state(at: SIMD3(0.6, 0.1, 0.1)), .occupied)
+        XCTAssertEqual(grid.state(at: SIMD3(1.1, 0.1, 0.1)), .unknown)
+        XCTAssertEqual(grid.state(at: SIMD3(2.1, 0.1, 0.1)), .occupied)
+        XCTAssertEqual(grid.summary.occupiedCells, 2)
+    }
+
+    func testRepeatedObservationIsIdempotentAndResetClearsEvidence() {
+        var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(2, 2, 2))
+        let start = SIMD3<Float>(0.1, 0.1, 0.1)
+        let end = SIMD3<Float>(1.1, 0.1, 0.1)
+        grid.observe(camera: start, surface: end)
+        let first = grid.summary
+        grid.observe(camera: start, surface: end)
+        XCTAssertEqual(grid.summary, first)
+        grid.markOccupied(at: SIMD3(0.6, 0.1, 0.1))
+        XCTAssertEqual(grid.summary.freeCells, first.freeCells - 1)
+        XCTAssertEqual(grid.summary.occupiedCells, first.occupiedCells + 1)
+        grid.reset()
+        XCTAssertEqual(grid.summary.observedFraction, 0)
+        XCTAssertEqual(grid.state(at: end), .unknown)
+    }
+
+    func testRayClipsToBoundsWithoutCountingOutsideCells() {
+        var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(1, 1, 1))
+        grid.observe(camera: SIMD3(-2, 0.1, 0.1), surface: SIMD3(2, 0.1, 0.1))
+        XCTAssertEqual(grid.summary.freeCells, 4)
+        XCTAssertEqual(grid.summary.occupiedCells, 0)
+        XCTAssertEqual(grid.state(at: SIMD3(-1.1, 0.1, 0.1)), .unknown)
+        XCTAssertEqual(grid.state(at: SIMD3(1.1, 0.1, 0.1)), .unknown)
+    }
+
+    func testDiagonalTraversesOnlyIntersectedCells() {
+        var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(2, 2, 2))
+        grid.observe(camera: SIMD3(0.1, 0.1, 0.1), surface: SIMD3(1.1, 1.1, 1.1))
+        XCTAssertEqual(grid.state(at: SIMD3(0.6, 0.6, 0.6)), .free)
+        XCTAssertEqual(grid.state(at: SIMD3(0.6, 0.1, 0.1)), .unknown)
+        XCTAssertEqual(grid.state(at: SIMD3(1.1, 1.1, 1.1)), .occupied)
+    }
+
+    func testRayInNegativeDirectionAcrossWorldOrigin() {
+        var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(2, 2, 2))
+        grid.observe(camera: SIMD3(0.6, 0.1, 0.1), surface: SIMD3(-0.6, 0.1, 0.1))
+        XCTAssertEqual(grid.state(at: SIMD3(0.1, 0.1, 0.1)), .free)
+        XCTAssertEqual(grid.state(at: SIMD3(-0.1, 0.1, 0.1)), .free)
+        XCTAssertEqual(grid.state(at: SIMD3(-0.6, 0.1, 0.1)), .occupied)
+        XCTAssertEqual(grid.state(at: SIMD3(-1.1, 0.1, 0.1)), .unknown)
+    }
+
+    func testInvalidMeasurementsNeverMarkCells() {
+        var grid = ScanOccupancyGrid()
+        grid.observe(camera: .zero, surface: SIMD3(.nan, 1, 1))
+        grid.observe(camera: .zero, surface: SIMD3(.infinity, 1, 1))
+        grid.observe(camera: .zero, surface: .zero)
+        XCTAssertEqual(grid.summary.observedFraction, 0)
+    }
+}

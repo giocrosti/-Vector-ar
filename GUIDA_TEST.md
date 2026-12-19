@@ -17,4 +17,16 @@ La pipeline GitHub Actions esegue questi controlli prima del packaging. Conserva
 3. Apri l'app e controlla che mostri VECTOR AR, Prototipo tecnico e la versione 0.1.0.
 4. Ruota il telefono, chiudi e riapri l'app. Segnala eventuali crash o problemi visivi.
 
-I test matematici sulle collisioni, i colpi, la navigazione e il tracking saranno introdotti nelle milestone pertinenti. Occlusione visiva LiDAR, stabilità del tracking e prestazioni richiederanno prove fisiche. L'esportazione dei log diagnostici JSON è prevista dalla Milestone 1. Per ora condividi il log Actions, oppure il testo dell'errore e la versione iOS, evitando dati personali.
+## Milestone 1
+
+I test Swift della griglia verificano lo spazio sconosciuto, l'integrazione dei raggi, la precedenza delle superfici occupate, i limiti dell'arena, la conversione in voxel e il reset.
+
+Prove su iPhone 15 Pro:
+
+1. Avvia la scansione e concedi il permesso fotocamera. Controlla che il tracking diventi normale e la mesh compaia sulle superfici reali; disattiva e riattiva la mesh.
+2. Scansiona pareti, pavimento, mobili e angoli. Verifica che il numero di triangoli e il volume osservato crescano con le osservazioni e non con il semplice tempo trascorso.
+3. Copri temporaneamente la fotocamera o manda l'app in background. Verifica che lo stato pronto venga revocato e che il recupero del tracking sia segnalato.
+4. Cambia il confine dell'arena, aggiungi e rimuovi una barriera, salva una mappa stabile e ripristinala. Controlla la relocalizzazione nello stesso spazio e la richiesta di nuova scansione se il ripristino fallisce.
+5. Esporta la diagnostica JSON. Condividi il file in caso di problemi, indicando la versione iOS e il comportamento osservato.
+
+I test sulle collisioni, i colpi, la navigazione e le altre modalità saranno introdotti nelle milestone pertinenti. Occlusione visiva, stabilità del tracking e prestazioni richiedono prove fisiche.
