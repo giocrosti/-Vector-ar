@@ -5,3 +5,5 @@
 - Creato il prototipo SwiftUI e il package Swift indipendente.
 - Configurati progetto XcodeGen, scheme condiviso, permessi, icona e impostazioni iOS 18.
 - Aggiunti test iniziali, workflow manuale macOS, script di build e packaging unsigned e documentazione in italiano.
+- Completata la prima build iOS arm64 con nove test automatici superati e IPA verificato.
+- Definiti i profili multi-agente Codex e le regole di delega per le sessioni successive.

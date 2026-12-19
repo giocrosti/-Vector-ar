@@ -10,6 +10,26 @@
 - Registra commit descrittivi quando autorizzato. Chiedi autorizzazione prima di nuove pubblicazioni o servizi a pagamento.
 - Distingui sempre test eseguiti, test falliti, test mancanti e prove che richiedono iPhone.
 
+## Coordinamento multi-agente e consumo del plafond
+
+Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene delegare un intervento circoscritto, seleziona il modello meno costoso adeguato alla sua complessità, secondo i ruoli di `.codex/agents/`.
+
+| Ruolo | Modello | Impegno | Attività |
+| --- | --- | --- | --- |
+| `documentazione` | GPT-6 Luna | Basso | Documentazione e modifiche semplici |
+| `interfaccia` | GPT-6.1 Terra | Medio | Interfaccia grafica e modifiche ordinarie circoscritte |
+| `sviluppo` | GPT-6.2 Sol | Medio | Sviluppo generale e integrazione |
+| `architettura` | GPT-6.2 Sol | Alto | Architettura e algoritmi complessi |
+| `motore_ar` | GPT-6.3 Astra | Alto | Collisioni, LiDAR, occlusioni, colpi e bug persistenti |
+
+- Delega automaticamente secondo questa tabella quando il lavoro indipendente trae vantaggio dal cambio di modello. Il coordinatore gestisce direttamente i passi brevi o strettamente dipendenti, per evitare duplicazioni del contesto.
+- Usa normalmente un solo sottoagente. Il limite configurato è due sottoagenti simultanei, oltre al coordinatore. Evita deleghe ricorsive e modifiche concorrenti agli stessi file.
+- Assegna obiettivo, file pertinenti, vincoli e verifiche attese. Richiedi al sottoagente soltanto risultati, test e blocchi. Il coordinatore verifica l'integrazione.
+- Aumenta modello o impegno quando la complessità lo richiede o dopo due tentativi mirati falliti, documentando il problema e rivalutando l'approccio.
+- Usa il plafond Codex dell'account e i sottoagenti integrati. Non usare chiavi o API OpenAI a pagamento, servizi esterni a consumo o un livello di servizio più caro senza autorizzazione.
+- Se il client non applica i ruoli personalizzati, specifica direttamente modello e impegno quando avvii un sottoagente. Se anche questa scelta è indisponibile, indica all'utente il modello e l'impegno da selezionare manualmente prima di iniziare l'attività.
+- Le impostazioni di `.codex/config.toml` valgono per il progetto attendibile. Controlla il modello selezionato per una nuova conversazione. La scelta del ruolo è guidata da queste istruzioni, secondo la [configurazione ufficiale Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+
 ## Decisioni architetturali
 
 - App iOS nativa SwiftUI, deployment target iOS 18, Swift 6, iPhone come famiglia prioritaria.

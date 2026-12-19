@@ -4,7 +4,7 @@ Videogioco iOS originale di laser tag in realtà aumentata, progettato per iPhon
 
 ## Stato attuale
 
-Milestone 0. Prototipo SwiftUI con progetto di compilazione, modulo Swift indipendente e preparazione dell'IPA unsigned. Le funzionalità di gioco iniziano dalla Milestone 1.
+Milestone 0 completata. Il prototipo SwiftUI è stato compilato e i test sono passati. Il [primo IPA unsigned](https://github.com/giocrosti/-Vector-ar/actions/runs/50552722084) è disponibile. La firma e l'avvio su iPhone devono ancora essere verificati. Le funzionalità di gioco iniziano dalla Milestone 1.
 
 ## Ottenere l'IPA da Windows
 
