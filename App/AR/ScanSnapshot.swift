@@ -1,4 +1,5 @@
 import ARKit
+import VectorARCore
 
 struct ScanSnapshot: Encodable, Sendable {
     var tracking = "Avvio"
@@ -25,6 +26,10 @@ struct ScanSnapshot: Encodable, Sendable {
     var freeCells = 0
     var occupiedCells = 0
     var totalCells = 0
+
+    var safety: ArenaSafety {
+        ArenaSafety(trackingNormal: isTrackingNormal, scanReady: isReady, nearBoundary: boundaryWarning)
+    }
 
     mutating func suspend(_ state: String, _ guidance: String) {
         tracking = state

@@ -1,12 +1,14 @@
 import ARKit
 import Metal
 import simd
+import VectorARCore
 
 /// A value copy of one anchor. No ARKit/Metal buffer outlives its callback.
 struct WorldMesh {
     let vertices: [SIMD3<Float>]
     let triangleIndices: [UInt32]
     let surfaces: Set<String>
+    let collider: CollisionMesh
 
     init?(_ anchor: ARMeshAnchor) {
         let geometry = anchor.geometry
@@ -37,6 +39,18 @@ struct WorldMesh {
             }
             return UInt32(indices.loadUnaligned(fromByteOffset: index * 2, as: UInt16.self))
         }
+        let worldVertices = vertices
+        let worldIndices = triangleIndices
+        var triangles: [CollisionTriangle] = []
+        triangles.reserveCapacity(faces.count)
+        for index in stride(from: 0, to: worldIndices.count, by: 3) {
+            let a = Int(worldIndices[index])
+            let b = Int(worldIndices[index + 1])
+            let c = Int(worldIndices[index + 2])
+            guard worldVertices.indices.contains(a), worldVertices.indices.contains(b), worldVertices.indices.contains(c) else { continue }
+            triangles.append(CollisionTriangle(worldVertices[a], worldVertices[b], worldVertices[c]))
+        }
+        collider = CollisionMesh(triangles: triangles)
 
         var names: Set<String> = []
         if let classes = geometry.classification, classes.format == .uchar {

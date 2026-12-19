@@ -20,6 +20,13 @@
 - `ScanOccupancyGrid` in `VectorARCore` rappresenta l'occupazione sparsa di voxel nel volume delimitato. Le celle sconosciute restano tali finché raggi di profondità validi non forniscono evidenza, e una cella occupata non viene liberata da osservazioni successive durante la stessa scansione.
 - L'interfaccia SwiftUI usa un modello osservabile con snapshot dello stato. Il file diagnostico JSON è distinto dalla mappa privata salvata in locale.
 
+## Milestone 2
+
+- `ArenaCollision` verifica l'ordine delle intersezioni, il volume libero e lo sweep continuo sfera-triangolo. `CollisionMesh` contiene collider per anchor e per barriere virtuali orientate, con limiti spaziali per escludere geometrie lontane.
+- `ScanSessionDelegate` esegue le query sullo stesso serial executor delle mesh e della griglia, evitando letture incoerenti. Gli aggiornamenti geometrici sono limitati per anchor.
+- `PracticeSession` gestisce un drone, punteggio e tiro. Il raggio è generato dal centro effettivo del viewport AR; la visualizzazione del drone usa RealityKit e la sua occlusione ambientale.
+- `ArenaSafety` centralizza le condizioni che consentono il gioco. Un tracking limitato o un confine non sicuro attiva la pausa e rimuove il bersaglio finché l'utente riprende.
+
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.

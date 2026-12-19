@@ -30,4 +30,15 @@ Prove su iPhone 15 Pro:
 4. Cambia il confine dell'arena, aggiungi e rimuovi una barriera, salva una mappa stabile e ripristinala. Controlla la relocalizzazione nello stesso spazio e la richiesta di nuova scansione se il ripristino fallisce.
 5. Esporta la diagnostica JSON. Condividi il file in caso di problemi, indicando la versione iOS e il comportamento osservato.
 
-I test sulle collisioni, i colpi, la navigazione e le altre modalità saranno introdotti nelle milestone pertinenti. Occlusione visiva, stabilità del tracking e prestazioni richiedono prove fisiche.
+## Milestone 2
+
+I test sintetici verificano raggi contro sfere e triangoli, muro davanti/dietro il bersaglio, collisione continua contro una parete sottile, bloccaggio dei colpi nella parte coperta da un divano, passaggio attraverso un'apertura sufficientemente larga, zone sconosciute e barriere virtuali. Verificano anche il criterio di pausa per tracking e confini non sicuri.
+
+Prove su iPhone:
+
+1. Completa la scansione e avvia **Avvia prova**. Il drone compare soltanto quando il volume richiesto è libero e osservato.
+2. Inquadra il drone e spara. Verifica che il punteggio cresca solo quando colpisci e che il drone non appaia o attraversi le pareti.
+3. Usa una barriera reale e successivamente una barriera virtuale. Verifica che la mesh nasconda la porzione del drone dietro la barriera reale e che i colpi da dietro un ostacolo vengano bloccati.
+4. Interrompi il tracking e controlla che il bersaglio sia rimosso e il tiro disabilitato. Riprendi solo quando la scena è di nuovo stabile.
+
+La resa dell'occlusione visiva, la precisione della geometria LiDAR e le prestazioni richiedono prove fisiche. La navigazione autonoma e le altre modalità sono previste nelle milestone successive.

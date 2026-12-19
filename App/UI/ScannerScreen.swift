@@ -10,6 +10,13 @@ struct ScannerScreen: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             ScanCameraView(controller: controller).ignoresSafeArea()
+            if controller.practice.active {
+                Image(systemName: "plus.circle")
+                    .font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+                PracticeHUD(controller: controller)
+            } else {
             VStack(spacing: 10) {
                 HStack {
                     Label(controller.snapshot.tracking, systemImage: controller.snapshot.isTrackingNormal ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -43,14 +50,22 @@ struct ScannerScreen: View {
                     Text(paused ? "In pausa" : controller.snapshot.isReady ? "Ambiente pronto" : "Scansione in corso")
                         .font(.caption.weight(.medium))
                 }
+                if controller.snapshot.isReady && !paused {
+                    Button("Avvia prova", systemImage: "scope") { controller.startPractice() }
+                        .buttonStyle(.borderedProminent).tint(.cyan).foregroundStyle(.black)
+                }
             }.padding(16).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)).padding()
+            }
         }
         .navigationTitle("Scansione LiDAR").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showControls) { ScanControls(controller: controller) }
         .sheet(isPresented: $showDiagnostics) { ScanDiagnostics(controller: controller) }
-        .onDisappear { controller.pause() }
+        .onDisappear { controller.stopPractice(); controller.pause() }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { controller.pause() }
+            if phase != .active {
+                if controller.practice.active { controller.setPracticePaused(true) }
+                controller.pause()
+            }
             else if !paused { controller.resume() }
         }
     }

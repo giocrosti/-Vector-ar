@@ -80,6 +80,57 @@ public struct ScanOccupancyGrid: Sendable {
         return cells[index] ?? .unknown
     }
 
+    /// Certifies the entire swept volume, including a stationary sphere. Each
+    /// subsegment is bounded by an AABB expanded by the radius. The subdivision
+    /// limits excess volume on diagonals; it never leaves gaps between samples.
+    public func isFreeSweep(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float) -> Bool {
+        guard isFinite(from), isFinite(to), radius.isFinite, radius >= 0 else { return false }
+        let start = SIMD3<Double>(from) / Double(resolution)
+        let end = SIMD3<Double>(to) / Double(resolution)
+        let r = Double(radius) / Double(resolution)
+        for axis in 0..<3 {
+            let limit = Double(halfCells[axis])
+            guard min(start[axis], end[axis]) - r >= -limit,
+                  max(start[axis], end[axis]) + r < limit else { return false }
+        }
+        let delta = end - start
+        let length = max(abs(delta.x), max(abs(delta.y), abs(delta.z)))
+        let steps = max(1, Int(length.rounded(.up)))
+        var a = start
+        for i in 1...steps {
+            let b = i == steps ? end : start + delta * (Double(i) / Double(steps))
+            var low = SIMD3<Int>(repeating: 0)
+            var high = SIMD3<Int>(repeating: 0)
+            for axis in 0..<3 {
+                let lower = min(a[axis], b[axis]) - r
+                let upper = max(a[axis], b[axis]) + r
+                // A finite-radius collider touching a voxel face counts as contact.
+                low[axis] = Int((r > 0 ? lower.nextDown : lower).rounded(.down))
+                high[axis] = Int(upper.rounded(.down))
+            }
+            for x in low.x...high.x {
+                for y in low.y...high.y {
+                    for z in low.z...high.z {
+                        let cell = VoxelIndex(x: x, y: y, z: z)
+                        if cells[cell] == .free { continue }
+                        // The expanded segment box overestimates the sphere near
+                        // its corners. Skip cells proven farther than the radius.
+                        var distanceSquared = 0.0
+                        for axis in 0..<3 {
+                            let minimum = Double(cell[axis])
+                            let gap = max(0, max(minimum - max(a[axis], b[axis]),
+                                                 min(a[axis], b[axis]) - (minimum + 1)))
+                            distanceSquared += gap * gap
+                        }
+                        if distanceSquared <= r * r + 1e-12 { return false }
+                    }
+                }
+            }
+            a = b
+        }
+        return true
+    }
+
     public mutating func markOccupied(at point: SIMD3<Float>) {
         guard let index = index(at: point) else { return }
         markOccupied(index)

@@ -29,6 +29,7 @@ struct ScanCameraView: UIViewRepresentable {
 @MainActor
 final class ScanController: ObservableObject {
     @Published private(set) var snapshot: ScanSnapshot
+    @Published private(set) var practice = PracticeSnapshot()
     @Published var showMesh = true {
         didSet { updateDisplay() }
     }
@@ -43,6 +44,10 @@ final class ScanController: ObservableObject {
     private var markers: [AnchorEntity] = []
     private var history: [ScanSnapshot] = []
     private var lastLog = -Double.infinity
+    private lazy var practiceSession = PracticeSession { [weak self] value in
+        self?.practice = value
+        self?.updateDisplay()
+    }
 
     init() {
         var initial = ScanSnapshot()
@@ -69,6 +74,7 @@ final class ScanController: ObservableObject {
 
     fileprivate func disconnect(_ view: ARView) {
         guard self.view === view else { return }
+        stopPractice()
         revision += 1
         view.session.pause()
         view.session.delegate = nil
@@ -80,6 +86,7 @@ final class ScanController: ObservableObject {
 
     func pause() {
         guard capabilities.supported, !paused else { return }
+        practiceSession.pauseForUnsafeTracking()
         paused = true
         revision += 1
         view?.session.pause()
@@ -118,6 +125,7 @@ final class ScanController: ObservableObject {
 
     func reset() {
         guard capabilities.supported else { return }
+        stopPractice()
         view?.session.pause()
         view?.session.delegate = nil
         worker = nil
@@ -171,6 +179,9 @@ final class ScanController: ObservableObject {
         var next = status
         next.hasSavedEnvironment = snapshot.hasSavedEnvironment
         snapshot = next
+        if next.safety.requiresPause(matchActive: practice.active, alreadyPaused: practice.paused) {
+            practiceSession.pauseForUnsafeTracking()
+        }
         if changed || next.errorMessage != nil { updateDisplay() }
         if next.errorMessage != nil { view?.session.pause() }
         let now = ProcessInfo.processInfo.systemUptime
@@ -183,7 +194,7 @@ final class ScanController: ObservableObject {
 
     private func updateDisplay() {
         guard let view else { return }
-        if showMesh && snapshot.isTrackingNormal {
+        if showMesh && snapshot.isTrackingNormal && !practice.active {
             view.debugOptions.insert(.showSceneUnderstanding)
         } else {
             view.debugOptions.remove(.showSceneUnderstanding)
@@ -195,6 +206,7 @@ final class ScanController: ObservableObject {
         guard meters.isFinite else { return }
         let radius = min(max(meters, 1.5), 5)
         guard snapshot.arenaRadius != radius else { return }
+        stopPractice()
         snapshot.arenaRadius = radius
         snapshot.freeVolume = 0
         snapshot.coverage = 0
@@ -206,6 +218,7 @@ final class ScanController: ObservableObject {
     }
 
     func addBarrierInView() {
+        guard !practice.active else { return }
         guard snapshot.isTrackingNormal, let camera = view?.session.currentFrame?.camera,
               case .normal = camera.trackingState,
               let barrier = ScanBarrier(camera: camera.transform) else { return }
@@ -214,6 +227,7 @@ final class ScanController: ObservableObject {
     }
 
     func clearBarriers() {
+        guard !practice.active else { return }
         replaceBarriers([])
         configureWorker()
     }
@@ -248,6 +262,7 @@ final class ScanController: ObservableObject {
 
     func loadEnvironment() async throws {
         guard capabilities.supported, !paused, let view, worker != nil else { throw ScanStorageError.unavailable }
+        stopPractice()
         let id = revision
         let saved = try await Task.detached(priority: .utility) { try ScanEnvironment.read() }.value
         guard id == revision else { throw ScanStorageError.unavailable }
@@ -262,6 +277,25 @@ final class ScanController: ObservableObject {
     func deleteEnvironment() throws {
         try ScanEnvironment.delete()
         snapshot.hasSavedEnvironment = false
+    }
+
+    func startPractice() {
+        guard snapshot.safety.allowsPlay, !paused, !practice.active,
+              let view, let worker else { return }
+        practiceSession.start(view: view, worker: worker)
+    }
+
+    func stopPractice() {
+        if practice.active { practiceSession.stop() }
+    }
+
+    func setPracticePaused(_ paused: Bool) {
+        practiceSession.setPaused(paused, safeToResume: snapshot.safety.allowsPlay && !self.paused)
+    }
+
+    func fire() {
+        guard snapshot.safety.allowsPlay else { return }
+        practiceSession.fire()
     }
 
     func exportDiagnostics() throws -> URL {
