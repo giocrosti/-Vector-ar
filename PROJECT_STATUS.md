@@ -1,9 +1,12 @@
 # Stato del progetto
 
-## Milestone 2 — in corso
+## Milestone 2 — completata (build e test automatici)
 
-- Drone Scout procedurale, HUD con mirino centrato sul viewport AR, prova di tiro, pausa per tracking e confini non sicuri e interrogazioni sulla ricostruzione.
-- Integrazione in corso dei test matematici per raggio-triangolo, raggio-sfera, confronto delle distanze e collisione continua. Build macOS ancora da eseguire.
+- Implementati drone Scout procedurale, HUD e raggio centrati sul viewport AR, prova di tiro, generazione in spazio verificato, sweep continuo con margine di sicurezza, intersezioni e pausa per tracking/confini non sicuri.
+- I test sintetici 01–07 sono passati, incluso il modello matematico di occlusione parziale del test 04. Totale 24 XCTest e 7 Python su macOS. [Esecuzione 50555269335](https://github.com/giocrosti/-Vector-ar/actions/runs/50555269335).
+- IPA 0.3.0 verificato in `Build/Artifacts/Milestone2/VectorAR-unsigned.ipa` (465.009 byte, SHA-256 `248fc07cdcc3284da392be13ceabbb994ad06ebb4971adf7e82f7799d7e04a96`).
+- Da verificare su iPhone l'occlusione visiva, la precisione della mesh durante le collisioni e la possibilità di generare droni in stanze reali. Warning non bloccanti nel costruttore del modello, da rimuovere durante l'evoluzione del rendering.
+- Prossimo obiettivo: Milestone 3, navigazione autonoma e comportamento dei droni. Milestone 3–7 ancora da implementare.
 
 ## Milestone 1 — completata (build e test automatici)
 
@@ -11,7 +14,7 @@
 - Test superati sul runner macOS (10 XCTest e 7 Python); build Release iOS arm64 riuscita. [Esecuzione 50554342826](https://github.com/giocrosti/-Vector-ar/actions/runs/50554342826).
 - IPA 0.2.0 verificato in `Build/Artifacts/Milestone1/VectorAR-unsigned.ipa` (412.005 byte, hash `1d6f9663bff39566037544a91454e4a789f00e7425aa05a7daf7ae0bd31209c0`).
 - Da verificare su iPhone la resa della mesh, le soglie di scansione, la rilocalizzazione e l'accuratezza dei dati LiDAR. La mesh è il wireframe di RealityKit; copertura e settori inesplorati sono mostrati mediante valori e indicazioni.
-- Milestone 2 in sviluppo. Milestone 3–7 ancora da implementare.
+- La Milestone 2 ha integrato i dati di scansione nel motore delle collisioni.
 
 ## Milestone 0 — completata (build e IPA)
 

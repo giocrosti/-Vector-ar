@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — Milestone 2
+
+- Primo drone Scout procedurale e prova di tiro con HUD, mirino e statistiche.
+- Motore continuo di collisione sfera-triangolo, controllo di spazio osservato, verifica dei colpi e barriere virtuali. Pausa per tracking o confini non sicuri.
+- 14 nuovi XCTest. Tutti i 31 test automatici superati, build iOS 18 arm64 e IPA unsigned verificati.
+
 ## 0.2.0 — Milestone 1
 
 - Scansione LiDAR nativa con ricostruzione e wireframe della scena, tracking, indicazioni di scansione e copertura a voxel.

@@ -4,4 +4,5 @@
 - La firma personale e l'installazione del prototipo tramite AltStore Classic devono essere provate su un iPhone reale.
 - La scansione LiDAR è compilata e i test della griglia sono superati; mesh, soglie di copertura, tracking e rilocalizzazione richiedono verifica su iPhone reale.
 - Il wireframe di scansione usa i colori di profondità di RealityKit. Una visualizzazione dedicata per categorie di voxel è pianificata con la diagnostica estesa.
-- Navigazione, gioco e multiplayer sono pianificati nelle milestone successive.
+- La prova di tiro della Milestone 2 è compilata e i test sintetici delle collisioni sono superati. Il comportamento reale su iPhone, la precisione dell'occlusione visiva e le soglie della scansione restano da verificare.
+- Navigazione autonoma, modalità di gioco complete e multiplayer sono pianificati nelle milestone successive.
