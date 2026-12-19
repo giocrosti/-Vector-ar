@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — Milestone 3
+
+- Navigazione 3D A*, macchina a stati, linea di vista, ricerca di copertura, ricarica e attacchi del drone.
+- Accelerazione e orientamento interpolato, separazione tra droni nella logica matematica, nuova ricerca dei percorsi su scansione modificata.
+- 11 nuovi XCTest. Tutti i 42 test automatici superati, build iOS 18 arm64 e IPA unsigned verificati.
+
 ## 0.3.0 — Milestone 2
 
 - Primo drone Scout procedurale e prova di tiro con HUD, mirino e statistiche.

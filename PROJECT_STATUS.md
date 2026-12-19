@@ -1,17 +1,20 @@
 # Stato del progetto
 
-## Milestone 3 — in corso
+## Milestone 3 — completata (build e test automatici)
 
-- Integrazione della navigazione autonoma, gestione degli stati del drone, controllo della linea visiva, attacco del drone e movimento con accelerazione e margini di sicurezza.
-- Ricerca dei percorsi nel Core in sviluppo; test Swift e build macOS ancora da eseguire.
+- Implementati A* 3D con levigatura verificata, macchina a stati completa del drone, controllo della visibilità, attacchi verificati del drone, traiettorie con accelerazione e separazione.
+- Test sintetici di percorso, apertura, aggiornamento ostacoli e droni convergenti (test 08) superati. Totale 35 XCTest e 7 Python; [build macOS 50556174735](https://github.com/giocrosti/-Vector-ar/actions/runs/50556174735) riuscita.
+- IPA 0.4.0 verificato in `Build/Artifacts/Milestone3/VectorAR-unsigned.ipa` (494.359 byte, SHA-256 `71434853e292c6f7f338db0864efa13624ee74ef5a9424250a5f2c2ba8299c4d`).
+- Da verificare su iPhone l'AI in ambienti reali, i tempi di ricerca e la fluidità. La prova attuale ha un drone; la separazione multidrone è testata nel Core e verrà integrata nella Milestone 4.
+- Prossimo obiettivo: Milestone 4, modalità single player, difficoltà, equipaggiamento e statistiche.
 
 ## Milestone 2 — completata (build e test automatici)
 
 - Implementati drone Scout procedurale, HUD e raggio centrati sul viewport AR, prova di tiro, generazione in spazio verificato, sweep continuo con margine di sicurezza, intersezioni e pausa per tracking/confini non sicuri.
 - I test sintetici 01–07 sono passati, incluso il modello matematico di occlusione parziale del test 04. Totale 24 XCTest e 7 Python su macOS. [Esecuzione 50555269335](https://github.com/giocrosti/-Vector-ar/actions/runs/50555269335).
 - IPA 0.3.0 verificato in `Build/Artifacts/Milestone2/VectorAR-unsigned.ipa` (465.009 byte, SHA-256 `248fc07cdcc3284da392be13ceabbb994ad06ebb4971adf7e82f7799d7e04a96`).
-- Da verificare su iPhone l'occlusione visiva, la precisione della mesh durante le collisioni e la possibilità di generare droni in stanze reali. Warning non bloccanti nel costruttore del modello, da rimuovere durante l'evoluzione del rendering.
-- Milestone 3 in sviluppo. Milestone 4–7 ancora da implementare.
+- Da verificare su iPhone l'occlusione visiva, la precisione della mesh durante le collisioni e la possibilità di generare droni in stanze reali. Warning del modello risolti nella Milestone 3.
+- Milestone 3 completata. Milestone 4–7 ancora da implementare.
 
 ## Milestone 1 — completata (build e test automatici)
 
