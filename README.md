@@ -4,7 +4,7 @@ Videogioco iOS originale di laser tag in realtà aumentata, progettato per iPhon
 
 ## Stato attuale
 
-Milestone 0 completata. Il prototipo SwiftUI è stato compilato e i test sono passati. Il [primo IPA unsigned](https://github.com/giocrosti/-Vector-ar/actions/runs/50552722084) è disponibile. La firma e l'avvio su iPhone devono ancora essere verificati. Le funzionalità di gioco iniziano dalla Milestone 1.
+Milestone 1 completata con i test automatici e la [build IPA unsigned 0.2.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50554342826). Include scansione LiDAR, mesh, tracking, controlli dell'arena e diagnostica. Firma, installazione e prove di scansione su iPhone devono ancora essere verificate. Il primo drone viene introdotto nella Milestone 2.
 
 ## Ottenere l'IPA da Windows
 

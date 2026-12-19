@@ -7,6 +7,7 @@
 | `python -m unittest discover -s Tests -p 'test_*.py' -v` | Permessi, icona e packaging su Windows o macOS |
 | `swift test --package-path Core` | Compilazione del package e XCTest, su macOS con Xcode |
 | `bash Scripts/build_unsigned.sh` | Generazione progetto, test, build iOS arm64 e verifica Mach-O |
+| `python Scripts/verify_ipa.py percorso/VectorAR-unsigned.ipa --version 0.2.0` | Verifica locale di integrità, architettura e assenza di firma dell'IPA scaricato |
 
 La pipeline GitHub Actions esegue questi controlli prima del packaging. Conserva il log della compilazione, i risultati XCTest e il risultato Xcode negli artifact. I test di packaging usano bundle sintetici per verificare la struttura e il rifiuto di input errati.
 

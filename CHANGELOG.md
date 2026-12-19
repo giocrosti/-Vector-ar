@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 — Milestone 1
+
+- Scansione LiDAR nativa con ricostruzione e wireframe della scena, tracking, indicazioni di scansione e copertura a voxel.
+- Controlli dell'arena e barriere virtuali, mappa locale salvabile e ripristinabile, diagnostica JSON senza immagini.
+- Otto nuovi XCTest della griglia di occupazione. Tutti i 17 test automatici superati, build iOS 18 arm64 e IPA unsigned verificati.
+
 ## 0.1.0 — Milestone 0
 
 - Creato il prototipo SwiftUI e il package Swift indipendente.
