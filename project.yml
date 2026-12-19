@@ -1,0 +1,42 @@
+name: VectorAR
+options:
+  minimumXcodeGenVersion: 2.44.0
+  deploymentTarget:
+    iOS: '18.0'
+  developmentLanguage: it
+packages:
+  VectorARCore:
+    path: Core
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
+targets:
+  VectorAR:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: [Info.plist]
+      - path: Resources/Assets.xcassets
+    dependencies:
+      - package: VectorARCore
+        product: VectorARCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: it.vectorar.game
+        TARGETED_DEVICE_FAMILY: '1'
+        SUPPORTS_MACCATALYST: NO
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+schemes:
+  VectorAR:
+    build:
+      targets:
+        VectorAR: all
+    run:
+      config: Debug
+    archive:
+      config: Release

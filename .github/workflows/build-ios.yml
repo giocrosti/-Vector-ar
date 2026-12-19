@@ -1,0 +1,61 @@
+name: Compila VECTOR AR unsigned
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vectorar-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verifica toolchain e prepara XcodeGen
+        run: |
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          if ! command -v xcodegen >/dev/null; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Genera progetto, esegui test e compila arm64
+        run: bash Scripts/build_unsigned.sh
+
+      - name: Crea IPA unsigned
+        run: |
+          python3 Scripts/package_ipa.py \
+            --app Build/DerivedData/Build/Products/Release-iphoneos/VectorAR.app \
+            --output Build/Artifacts/VectorAR-unsigned.ipa
+          shasum -a 256 Build/Artifacts/VectorAR-unsigned.ipa
+
+      - name: Carica IPA unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: VectorAR-unsigned
+          path: Build/Artifacts/VectorAR-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Carica log e risultati di compilazione
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VectorAR-build-logs
+          path: Build/Logs/
+          if-no-files-found: warn
+          retention-days: 7
