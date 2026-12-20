@@ -2,6 +2,9 @@
 
 ## Revisione gameplay
 
+- Fase 6 · HUD, audio e ondate 0.12. Indicatori dei droni, audio posizionale, aptica per arma, pausa di 4,5 secondi, boss e raccolte in aree osservate. Prova fisica in GUIDA_TEST.md.
+
+- [CI fase 5](https://github.com/giocrosti/-Vector-ar/actions/runs/50673075387) superata con 95 test Core e 7 Python.
 - Fase 5 · Grafica 0.11. Modelli procedurali PBR, luci emissive, ombre, riflessi e particelle. La fase 4 ha superato 95 test Core e 7 Python. Prova fisica in GUIDA_TEST.md.
 
 - [IPA 0.10.0 verificato](https://github.com/giocrosti/-Vector-ar/actions/runs/50672487485/artifacts/17383984682) · 95 test Core e 7 Python superati.

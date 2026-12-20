@@ -5,7 +5,18 @@ import Foundation
 import simd
 import VectorARCore
 
+struct DroneIndicator: Identifiable, Equatable {
+    let id: Int
+    let kind: DroneKind
+    let bearing: Double
+    let distance: Float
+}
+
 struct PracticeSnapshot: Equatable {
+    var indicators: [DroneIndicator] = []
+    var bossHealth: Float?
+    var intermission: Float = 0
+    var showWave = false
     var boundaryWarning = false
     var active = false
     var paused = false
@@ -52,7 +63,6 @@ struct PracticeSnapshot: Equatable {
     var charging = false
     var chargeProgress = 0.0
     var message = "Avvia una partita dopo la scansione."
-    var targetBearing: Double?
     var debugDrones: [String] = []
     var debugClearances: [String] = []
 }
@@ -72,6 +82,10 @@ final class PracticeSession {
     private var director = AttackDirector()
     private var cameraVelocity = SIMD3<Float>.zero
     private var heartbeatAt = 0.0
+    private var pickup: SupplyDrop?
+    private var nextPickup = 10.0
+    private var pickupIndex = 0
+    private var waveBannerEnd = 1.8
     private var previousCapsule: SIMD3<Float>?
     private var impactTime = -Double.infinity
     private var impactStrength = 0.0
@@ -131,6 +145,9 @@ final class PracticeSession {
         director.reset()
         impactTime = -.infinity
         heartbeatAt = 0
+        waveBannerEnd = 1.8
+        nextPickup = 10
+        pickupIndex = 0
         markerUntil = 0
         aiming = false
         audio.start()
@@ -173,6 +190,8 @@ final class PracticeSession {
         world = nil
         removeProjectiles()
         removeDrones(requeue: false)
+        pickup?.remove()
+        pickup = nil
         arrival.clear()
         rig.disconnect()
         effects.disconnect()
@@ -340,7 +359,14 @@ final class PracticeSession {
             noteDebugShot(DebugShotData(start: start, end: end, result: result, hasImpact: hit != nil))
         }
         let result: ShotResult = impacts.isEmpty ? (blocked ? .blocked : .miss) : .hit
+        let oldWave = rules.wave
         guard let resolution = rules.resolveShot(result, impacts: impacts) else { return }
+        if rules.wave != oldWave {
+            waveBannerEnd = simulationTime + Double(rules.intermission) + 1.8
+            nextPickup = simulationTime
+            removeProjectiles()
+            director.reset()
+        }
         if resolution == .blocked { metrics.record("shot.blocked.surface") }
         if resolution == .hit || resolution == .destroyed {
             markerUntil = simulationTime + 0.16
@@ -438,9 +464,12 @@ final class PracticeSession {
         metrics.recordSimulation(milliseconds: (rendered - started) * 1000)
         rig.update(deltaTime: dt * Float(steps), aiming: aiming, reloadProgress: rules.reloadProgress,
                    reloading: rules.reloadRemaining > 0)
+        updatePickup(view: view, camera: camera, forward: forward, world: world)
         audio.updateListener(transform)
+        audio.setWave(rules.wave)
         let detail = tuning.preferredFPS == 60
         for drone in drones.values {
+            audio.updateDrone(id: drone.id, kind: drone.kind, at: drone.position)
             drone.renderFrame(deltaTime: dt * Float(steps), camera: camera, elapsed: rules.stats.elapsed,
                 now: simulationTime, detailed: detail && simd_distance(camera, drone.position) < 5.5, reduced: effects.reduced)
         }
@@ -451,15 +480,56 @@ final class PracticeSession {
         if simulationTime - lastHUD >= 0.05 || state.onTarget != onTarget {
             state.onTarget = onTarget
             lastHUD = simulationTime
-            if let nearest = drones.values.min(by: { simd_distance(camera, $0.position) < simd_distance(camera, $1.position) }) {
-                let right = SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z)
-                let offset = nearest.position - camera
-                state.targetBearing = Double(atan2(simd_dot(offset, right), simd_dot(offset, forward)))
-            }
+            let inverse = transform.inverse
+            state.indicators = drones.values.compactMap { drone in
+                guard drone.visible else { return nil }
+                let local = inverse * SIMD4<Float>(drone.position, 1)
+                if local.z < 0, let point = view.project(drone.position),
+                   view.bounds.insetBy(dx: 10, dy: 10).contains(point) { return nil }
+                let angle = local.z > 0 ? atan2(local.x, -local.z) : atan2(local.x, local.y)
+                return DroneIndicator(id: drone.id, kind: drone.kind, bearing: Double(angle),
+                                      distance: simd_distance(camera, drone.position))
+            }.sorted { $0.id < $1.id }
             if let worker { refreshGameDebug(now: simulationTime, worker: worker, epoch: epoch) }
             publish()
         }
         metrics.recordRendering(milliseconds: (ProcessInfo.processInfo.systemUptime - rendered) * 1000)
+    }
+
+    private func updatePickup(view: ARView, camera: SIMD3<Float>, forward: SIMD3<Float>, world: any WorldQueries) {
+        guard rules.configuration.mode == .survival else { return }
+        if let pickup {
+            pickup.update(now: simulationTime, camera: camera)
+            let close = simd_distance(camera, pickup.position) < 0.55
+            let observed = worker?.gridSnapshot?.isFreeSweep(from: pickup.position, to: pickup.position, radius: 0.14) == true
+            guard close || !observed || simulationTime >= pickup.expires else { return }
+            if close && observed && world.clear(camera, pickup.position) {
+                rules.collect(pickup.kind)
+                feedback(.bonus, at: pickup.position)
+            }
+            pickup.remove()
+            self.pickup = nil
+            nextPickup = simulationTime + 15
+            return
+        }
+        guard simulationTime >= nextPickup, let grid = worker?.gridSnapshot else { return }
+        nextPickup = simulationTime + 1
+        let horizontal = SIMD3<Float>(forward.x, 0, forward.z)
+        guard simd_length(horizontal) > 0.15 else { return }
+        let axis = simd_normalize(horizontal)
+        let side = SIMD3<Float>(-axis.z, 0, axis.x)
+        for offset: Float in [0, -0.35, 0.35] {
+            let point = camera + axis * 1.2 + side * offset - SIMD3<Float>(0, 0.16, 0)
+            guard max(abs(point.x), abs(point.z)) < boundary - 0.75,
+                  grid.isFreeSweep(from: camera, to: point, radius: 0),
+                  grid.isFreeSweep(from: point, to: point, radius: 0.18),
+                  !world.blocked(from: camera, to: point, radius: 0.36),
+                  !world.overlaps(point, radius: 0.55) else { continue }
+            let kinds = MatchRules.Pickup.allCases
+            pickup = SupplyDrop(view: view, point: point, kind: kinds[pickupIndex % kinds.count], now: simulationTime)
+            pickupIndex += 1
+            return
+        }
     }
 
     private func spawn(camera: SIMD3<Float>, forward: SIMD3<Float>, view: ARView, world: any WorldQueries) {
@@ -651,6 +721,8 @@ final class PracticeSession {
     }
 
     private func removeDrone(_ id: Int, requeue: Bool) {
+        audio.removeDrone(id: id)
+        state.indicators.removeAll { $0.id == id }
         drones.removeValue(forKey: id)?.remove()
         if requeue { metrics.record("drone.removed.requeue"); rules.discardDrone(id: id) }
     }
@@ -670,6 +742,8 @@ final class PracticeSession {
         effects.clear()
         debugRenderer?.clearGame()
         audio.stop()
+        pickup?.remove()
+        pickup = nil
         arrival.clear()
         rig.disconnect()
         state.finished = true
@@ -743,7 +817,6 @@ final class PracticeSession {
         state.finished = rules.isFinished
         state.hasTarget = !drones.isEmpty
         state.activeDrones = drones.count
-        if drones.isEmpty { state.targetBearing = nil }
         if !preferences.debugOptions.aiStates { state.debugDrones = [] }
         if !preferences.debugOptions.obstacleDistance { state.debugClearances = [] }
         state.score = stats.score
@@ -775,6 +848,9 @@ final class PracticeSession {
         }
         state.overheated = rules.isOverheated
         state.wave = rules.wave
+        state.intermission = rules.intermission
+        state.showWave = state.isSurvival && rules.intermission == 0 && simulationTime < waveBannerEnd
+        state.bossHealth = rules.drones.first(where: { $0.isBoss }).map { $0.health / max(1, $0.maxHealth) }
         state.remainingTime = rules.remainingTime.map { Double($0) }
         state.bonusName = rules.availableBonus?.label
         state.canUseBonus = state.active && !state.paused && !rules.isFinished && rules.availableBonus != nil

@@ -12,6 +12,7 @@ final class GamePreferences: ObservableObject {
     @Published var reduceEffects: Bool { didSet { save(reduceEffects, "reduceEffects") } }
     @Published var hapticsEnabled: Bool { didSet { save(hapticsEnabled, "hapticsEnabled") } }
     @Published var audioEnabled: Bool { didSet { save(audioEnabled, "audioEnabled") } }
+    @Published var audioInSilentMode: Bool { didSet { save(audioInSilentMode, "audioInSilentMode") } }
     @Published var spatialAudioEnabled: Bool { didSet { save(spatialAudioEnabled, "spatialAudioEnabled") } }
     @Published var effectsVolume: Double { didSet { save(effectsVolume, "effectsVolume") } }
     @Published var ambientVolume: Double { didSet { save(ambientVolume, "ambientVolume") } }
@@ -28,6 +29,7 @@ final class GamePreferences: ObservableObject {
         reduceEffects = defaults.object(forKey: "VectorAR.reduceEffects") as? Bool ?? false
         hapticsEnabled = defaults.object(forKey: "VectorAR.hapticsEnabled") as? Bool ?? true
         audioEnabled = defaults.object(forKey: "VectorAR.audioEnabled") as? Bool ?? true
+        audioInSilentMode = defaults.object(forKey: "VectorAR.audioInSilentMode") as? Bool ?? true
         spatialAudioEnabled = defaults.object(forKey: "VectorAR.spatialAudioEnabled") as? Bool ?? true
         effectsVolume = min(1, max(0, defaults.object(forKey: "VectorAR.effectsVolume") as? Double ?? 0.7))
         ambientVolume = min(1, max(0, defaults.object(forKey: "VectorAR.ambientVolume") as? Double ?? 0.25))

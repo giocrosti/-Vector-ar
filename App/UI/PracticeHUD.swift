@@ -1,4 +1,5 @@
-import SwiftUI
+﻿import SwiftUI
+import VectorARCore
 
 struct PracticeHUD: View {
     @ObservedObject var controller: ScanController
@@ -9,51 +10,40 @@ struct PracticeHUD: View {
     @State private var aiming = false
 
     private var match: PracticeSnapshot { controller.practice }
+    private var reduced: Bool { preferences.reduceEffects || systemReduceMotion }
+    private let cyan = Color(red: 0.28, green: 0.91, blue: 1)
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            GeometryReader { geometry in
-                if let bearing = match.targetBearing, abs(bearing) > 0.48, !match.paused {
-                    Image(systemName: "arrowtriangle.up.fill")
-                        .foregroundStyle(.red).shadow(color: .black, radius: 2)
-                        .rotationEffect(.radians(bearing))
-                        .position(x: geometry.size.width * (0.5 + 0.33 * CGFloat(sin(bearing))),
-                                  y: geometry.size.height * (0.5 - 0.29 * CGFloat(cos(bearing))))
-                        .accessibilityLabel("Direzione del drone")
-                }
-            }.allowsHitTesting(false)
-            if preferences.tapToFire && !match.paused && !match.finished {
-                GeometryReader { geometry in
-                    Color.clear.frame(width: geometry.size.width / 2)
-                        .contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
-                            if !pressing { pressing = true; controller.beginFire() }
-                        }.onEnded { _ in stopFiring() })
-                        .offset(x: geometry.size.width / 2)
+        ZStack {
+            if !match.paused && !match.finished {
+                DroneDirections(indicators: match.indicators,
+                                reserveTop: match.bossHealth != nil || match.showWave || match.intermission > 0)
+                    .allowsHitTesting(false)
+                if preferences.tapToFire {
+                    GeometryReader { geometry in
+                        Color.clear.frame(width: geometry.size.width / 2)
+                            .contentShape(Rectangle())
+                            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in beginFiring() }
+                                .onEnded { _ in stopFiring() })
+                            .offset(x: geometry.size.width / 2)
+                    }.accessibilityHidden(true)
                 }
             }
-            HStack {
-                verticalVitals
-                Spacer()
-                ammunition
-            }
-            .padding(.horizontal, 4)
-            .frame(maxHeight: .infinity, alignment: .center)
-            .offset(y: -24)
-            .allowsHitTesting(false)
-            VStack(spacing: 10) {
+            VStack(spacing: 5) {
                 header
-                Spacer(minLength: 20)
+                if !match.finished { encounterStatus }
+                Spacer(minLength: 10)
                 if match.finished { resultPanel }
                 else { bottomControls }
             }
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .foregroundStyle(.white)
         .overlay {
             if !match.finished && !match.paused {
-                DamageIndicator(match: match, reduced: preferences.reduceEffects || systemReduceMotion)
-                    .ignoresSafeArea().allowsHitTesting(false)
+                DamageIndicator(match: match, reduced: reduced)
+                    .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .onChange(of: aiming) { _, value in controller.aiming = value }
@@ -63,105 +53,204 @@ struct PracticeHUD: View {
     }
 
     private var header: some View {
-        HStack {
-            Button { controller.setPracticePaused(!match.paused) } label: {
-                Image(systemName: match.paused ? "play.fill" : "pause.fill").frame(width: 44, height: 44)
-            }.accessibilityLabel(match.paused ? "Riprendi" : "Pausa")
-                .disabled(match.finished || (match.paused && !controller.snapshot.isTrackingNormal))
-            Spacer()
-            VStack(spacing: 4) {
-                HStack {
-                    Text(match.isSurvival ? "ONDATA \(match.wave)" : match.modeName.uppercased())
-                    if let time = match.remainingTime { Text(timeLabel(time)) }
-                    Text("\(match.score) PT")
-                    if match.combo > 1 { Text("×\(match.combo)").foregroundStyle(.cyan) }
-                }.font(.caption.monospaced().bold()).padding(7).background(.black.opacity(0.52), in: Capsule())
-                if match.paused {
-                    Text(match.message)
-                } else if match.boundaryWarning {
-                    Text("Limite arena · Rientra al centro").foregroundStyle(.orange)
-                } else if match.attackWarning {
-                    Label(match.incomingShots > 0 ? "IN ARRIVO" : "ATTACCO", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                } else if !match.hasTarget && !match.finished {
-                    Text("Inquadra uno spazio libero")
+        ZStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 8) {
+                iconButton(match.paused ? "play.fill" : "pause.fill",
+                           label: match.paused ? "Riprendi" : "Pausa") {
+                    controller.setPracticePaused(!match.paused)
                 }
-            }.font(.caption.bold()).multilineTextAlignment(.center)
-            Spacer()
-            if match.paused {
-                Button(action: showDiagnostics) { Image(systemName: "waveform.path.ecg").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Diagnostica")
+                .disabled(match.finished || (match.paused && !controller.snapshot.isTrackingNormal))
+                vitals
+                Spacer(minLength: 8)
+                if match.paused {
+                    iconButton("waveform.path.ecg", label: "Diagnostica", action: showDiagnostics)
+                }
+                iconButton("xmark", label: "Termina partita") { controller.stopPractice() }
             }
-            Button { controller.stopPractice() } label: {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
-            }.accessibilityLabel("Termina partita")
-        }.foregroundStyle(.white).shadow(color: .black, radius: 3)
+            scoreboard
+                .allowsHitTesting(false)
+        }
     }
 
-    private var bottomControls: some View {
-        VStack(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 12) {
-                if preferences.leftHanded { weaponControls }
-                else { aimControls }
-                Spacer(minLength: 10)
-                if preferences.leftHanded { aimControls }
-                else { weaponControls }
+    private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.20)))
+        }.buttonStyle(.plain).accessibilityLabel(label)
+    }
+
+    private var vitals: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            vitalMeter(icon: "heart.fill", label: "Vita", amount: Double(match.playerEnergy),
+                       tint: match.playerEnergy < 30 ? .orange : cyan)
+            vitalMeter(icon: "shield.lefthalf.filled", label: "Scudo", amount: Double(match.shield), tint: .blue)
+        }
+        .padding(8)
+        .background(.black.opacity(0.66), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.15)))
+        .allowsHitTesting(false)
+    }
+
+    private func vitalMeter(icon: String, label: String, amount: Double, tint: Color) -> some View {
+        let fraction = min(1, max(0, amount / 100))
+        return HStack(spacing: 6) {
+            Image(systemName: icon).foregroundStyle(tint).frame(width: 14)
+            HStack(spacing: 2) {
+                ForEach(0..<8, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(Double(index) / 8 < fraction ? tint : Color.white.opacity(0.16))
+                        .frame(width: 8, height: 5)
+                }
+            }
+            Text("\(Int(amount))").monospacedDigit().frame(minWidth: 22, alignment: .trailing)
+        }
+        .font(.system(size: 10, weight: .bold))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label).accessibilityValue("\(Int(amount)) per cento")
+    }
+
+    private var scoreboard: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 7) {
+                Text(match.isSurvival ? "ONDATA \(match.wave)" : match.modeName.uppercased())
+                if let time = match.remainingTime {
+                    Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: 10)
+                    Text(timeLabel(time)).monospacedDigit().foregroundStyle(cyan)
+                }
+            }.font(.system(size: 10, weight: .heavy, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.82))
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(match.score.formatted()).font(.system(size: 24, weight: .heavy, design: .monospaced))
+                Text("PT").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.75))
+                if match.combo > 1 {
+                    Text("×\(match.combo)")
+                        .font(.system(size: 14, weight: .black, design: .monospaced))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(cyan, in: RoundedRectangle(cornerRadius: 4))
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 5)
+        .background(.black.opacity(0.70), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .bottom) { Rectangle().fill(cyan).frame(width: 40, height: 2) }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var encounterStatus: some View {
+        if match.paused {
+            Text(match.message).font(.caption.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 8))
+        } else {
+            if let health = match.bossHealth {
+                bossMeter(health: health)
+            }
+            if match.boundaryWarning {
+                warning("Limite arena · Rientra al centro", icon: "location.fill", tint: .orange)
+            }
+            if match.intermission > 0 {
+                waveNotice(title: "ONDATA \(match.wave)", subtitle: "INIZIA TRA \(max(1, Int(ceil(match.intermission))))", icon: "hourglass", tint: cyan)
+            } else if match.showWave {
+                waveNotice(title: match.bossHealth != nil || match.wave.isMultiple(of: 5) ? "BOSS" : "ONDATA \(match.wave)",
+                           subtitle: match.bossHealth != nil || match.wave.isMultiple(of: 5) ? "TITAN IN ARRIVO" : "PREPARATI", icon: "scope",
+                           tint: match.wave.isMultiple(of: 5) ? .orange : cyan)
+            } else if match.attackWarning && !match.boundaryWarning {
+                warning(match.incomingShots > 0 ? "PROIETTILI IN ARRIVO" : "ATTACCO NEMICO", icon: "exclamationmark.triangle.fill", tint: .orange)
+            } else if !match.hasTarget && !match.boundaryWarning {
+                warning("Inquadra uno spazio libero", icon: "scope", tint: .white)
             }
         }
     }
 
-    private var verticalVitals: some View {
-        VStack(spacing: 5) {
-            if match.shield > 0 { Text("◆ \(Int(match.shield))").font(.caption2.bold()).foregroundStyle(.cyan) }
-            Text("VITA").font(.caption2.bold())
-            ForEach(0..<10, id: \.self) { index in
-                Rectangle().fill(Double(9 - index) * 10 < Double(match.playerEnergy) ? Color.green : Color.white.opacity(0.15))
-                    .frame(width: 8, height: 7)
-            }
-            Text("\(Int(match.playerEnergy))").font(.caption2.monospacedDigit())
-        }.shadow(color: .black, radius: 3)
+    private func bossMeter(health: Float) -> some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("TITAN").foregroundStyle(.orange)
+                Spacer()
+                Text("BOSS").foregroundStyle(.white.opacity(0.8))
+            }.font(.system(size: 11, weight: .heavy, design: .monospaced))
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2).fill(.white.opacity(0.16))
+                    RoundedRectangle(cornerRadius: 2).fill(Color(red: 1, green: 0.25, blue: 0.15))
+                        .frame(width: geometry.size.width * CGFloat(min(1, max(0, health))))
+                }
+            }.frame(height: 6)
+        }
+        .padding(7).frame(width: 210)
+        .background(.black.opacity(0.70), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .ignore).accessibilityLabel("Vita del boss Titan")
+        .accessibilityValue("\(Int(min(1, max(0, health)) * 100)) per cento")
     }
 
-    private var ammunition: some View {
-        VStack(spacing: 5) {
-            Text("\(match.ammo)/\(match.magazineCapacity)").font(.headline.monospacedDigit())
-            if match.reloadRemaining > 0 {
-                ProgressView(value: match.reloadProgress).frame(width: 58).tint(.cyan)
-                Text("RICARICA").font(.caption2.bold())
-            } else if match.overheated {
-                Text("CALORE").foregroundStyle(.orange).font(.caption2.bold())
+    private func waveNotice(title: String, subtitle: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 16, weight: .black, design: .monospaced)).foregroundStyle(tint)
+                Text(subtitle).font(.system(size: 10, weight: .bold, design: .monospaced))
             }
-            ForEach(0..<10, id: \.self) { index in
-                Rectangle().fill(Double(9 - index) / 10 < Double(match.ammo) / Double(max(1, match.magazineCapacity)) ? (match.ammo <= max(1, match.magazineCapacity / 4) ? Color.orange : Color.cyan) : Color.white.opacity(0.15))
-                    .frame(width: 8, height: 7)
-            }
-            if match.reloadRemaining == 0 && match.ammo <= max(1, match.magazineCapacity / 4) { Text("POCHI COLPI").font(.caption2.bold()).foregroundStyle(.orange) }
-        }.shadow(color: .black, radius: 3)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7).frame(width: 190)
+        .background(.black.opacity(0.80), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .leading) { Rectangle().fill(tint).frame(width: 3).padding(.vertical, 5) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func warning(_ text: String, icon: String, tint: Color) -> some View {
+        Label(text, systemImage: icon)
+            .font(.system(size: 11, weight: .heavy))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 9).padding(.vertical, 5)
+            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var bottomControls: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            if preferences.leftHanded { weaponControls }
+            else { aimControls }
+            Spacer(minLength: 10)
+            if preferences.leftHanded { aimControls }
+            else { weaponControls }
+        }
     }
 
     private var aimControls: some View {
-        VStack {
+        VStack(alignment: .leading, spacing: 8) {
             if match.canUseBonus { abilities }
-            Text("MIRA").font(.caption.bold()).frame(width: 80, height: 80)
-                .background(.black.opacity(aiming ? 0.6 : 0.3), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.6)))
-                .contentShape(Circle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !match.paused { aiming = true } }.onEnded { _ in aiming = false })
-                .accessibilityLabel("Mira")
+            VStack(spacing: 4) {
+                Image(systemName: "viewfinder").font(.system(size: 20, weight: .medium))
+                Text("MIRA").font(.system(size: 10, weight: .heavy))
+            }
+            .frame(width: 72, height: 72)
+            .background(.black.opacity(aiming ? 0.78 : 0.55), in: Circle())
+            .overlay(Circle().strokeBorder(aiming ? cyan : .white.opacity(0.5), lineWidth: aiming ? 2 : 1))
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !match.paused { aiming = true } }
+                .onEnded { _ in aiming = false })
+            .accessibilityAddTraits(.isButton).accessibilityLabel("Mira")
+            .accessibilityAction { if !match.paused { aiming.toggle() } }
         }
     }
 
     private var abilities: some View {
-        VStack(spacing: 8) {
-            Button { controller.activateBonus() } label: {
-                Label(match.bonusName ?? "Bonus", systemImage: "bolt.shield").font(.caption.weight(.medium))
-                    .padding(.horizontal, 8).padding(.vertical, 6)
-            }.buttonStyle(.borderedProminent).tint(.black.opacity(0.65)).disabled(!match.canUseBonus)
-        }
+        Button { controller.activateBonus() } label: {
+            Label(match.bonusName ?? "Bonus", systemImage: "bolt.shield")
+                .font(.caption.weight(.semibold))
+                .lineLimit(1).padding(.horizontal, 9).padding(.vertical, 7)
+                .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(cyan.opacity(0.7)))
+        }.buttonStyle(.plain).disabled(!match.canUseBonus || match.paused)
     }
 
     private var weaponControls: some View {
-        HStack(alignment: .bottom, spacing: 12) {
+        HStack(alignment: .bottom, spacing: 9) {
             if !preferences.leftHanded { reloadControl }
             fireControl
             if preferences.leftHanded { reloadControl }
@@ -171,50 +260,131 @@ struct PracticeHUD: View {
     private var reloadControl: some View {
         Button { controller.reloadWeapon() } label: {
             VStack(spacing: 3) {
-                Image(systemName: "arrow.clockwise").font(.title2.bold())
-                Text("RICARICA").font(.caption2.bold())
-            }.frame(width: 60, height: 60)
-        }.buttonStyle(.plain).background(.black.opacity(0.4), in: Circle())
-            .disabled(match.paused || match.reloadRemaining > 0)
+                Image(systemName: "arrow.clockwise").font(.system(size: 19, weight: .bold))
+                Text("RICARICA").font(.system(size: 9, weight: .heavy))
+            }.frame(width: 62, height: 62)
+        }
+        .buttonStyle(.plain)
+        .background(.black.opacity(0.62), in: Circle())
+        .overlay(Circle().strokeBorder(.white.opacity(0.42)))
+        .disabled(match.paused || match.reloadRemaining > 0)
+    }
+
+    private func beginFiring() {
+        guard !pressing, !match.paused, !match.finished else { return }
+        pressing = true
+        controller.beginFire()
     }
 
     private func stopFiring() {
         if pressing { pressing = false; controller.endFire() }
     }
+
     private var fireControl: some View {
-        VStack(spacing: 3) {
-            Image(systemName: "scope").font(.title2.weight(.medium))
-            Text("FUOCO").font(.caption2.weight(.heavy))
+        VStack(spacing: 4) {
+            Image(systemName: "scope").font(.system(size: 26, weight: .semibold))
+            Text("FUOCO").font(.system(size: 12, weight: .black))
         }
-        .frame(width: 96, height: 96)
+        .frame(width: 88, height: 88)
         .foregroundStyle(.white)
-        .background((match.canFire ? Color.cyan : Color.gray).opacity(0.35), in: Circle())
-        .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 2).padding(5))
-        .scaleEffect(pressing ? 0.9 : 1)
-        .animation(.easeOut(duration: 0.1), value: pressing)
+        .background(.black.opacity(0.66), in: Circle())
+        .overlay(Circle().strokeBorder(match.canFire ? cyan : .gray, lineWidth: 2.5))
+        .overlay(Circle().strokeBorder(.white.opacity(0.24), lineWidth: 1).padding(5))
+        .scaleEffect(pressing && !reduced ? 0.94 : 1)
+        .animation(reduced ? nil : .easeOut(duration: 0.1), value: pressing)
         .contentShape(Circle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
-            if !pressing && match.canFire { pressing = true; controller.beginFire() }
-        }.onEnded { _ in
-            if pressing { pressing = false; controller.endFire() }
-        })
+        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in beginFiring() }.onEnded { _ in stopFiring() })
         .accessibilityAddTraits(.isButton).accessibilityLabel("Spara").accessibilityAction { controller.fire() }
     }
 
     private var resultPanel: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 9) {
             Text("Partita conclusa").font(.title2.bold())
-            Text("\(match.score) punti").font(.system(.title, design: .monospaced, weight: .bold)).foregroundStyle(.cyan)
+            Text("\(match.score) punti").font(.system(.title, design: .monospaced, weight: .bold)).foregroundStyle(cyan)
             Text("\(match.kills) eliminati · \(Int(match.accuracy * 100))% precisione · Serie \(match.bestStreak)")
                 .font(.caption).multilineTextAlignment(.center)
             Button(controller.snapshot.quickPlay ? "Termina partita" : "Torna alla scansione") { controller.stopPractice() }
-                .buttonStyle(.borderedProminent).tint(.cyan).foregroundStyle(.black)
-        }.padding(20).frame(maxWidth: .infinity).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .buttonStyle(.borderedProminent).tint(cyan).foregroundStyle(.black)
+        }.padding(16).frame(maxWidth: 360).background(.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func timeLabel(_ time: Double) -> String {
         let seconds = Int(max(0, time))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// Place every off-screen target around the perimeter and offset nearby labels so
+/// a group of drones coming from the same direction remains individually readable.
+private struct DroneDirections: View {
+    let indicators: [DroneIndicator]
+    let reserveTop: Bool
+
+    private struct Placement: Identifiable {
+        let indicator: DroneIndicator
+        let point: CGPoint
+        var id: Int { indicator.id }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ForEach(placements(in: geometry.size)) { placement in
+                let drone = placement.indicator
+                let tint = color(for: drone.kind)
+                HStack(spacing: 5) {
+                    Image(systemName: "arrowtriangle.up.fill")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(tint)
+                        .rotationEffect(.radians(drone.bearing))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(drone.kind.label.uppercased())
+                            .font(.system(size: 8, weight: .heavy)).foregroundStyle(tint)
+                        Text("\(drone.distance, specifier: "%.1f") m")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    }
+                }
+                .frame(width: 82, height: 34)
+                .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(tint.opacity(0.6)))
+                .position(placement.point)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(drone.kind.label) a \(drone.distance, specifier: "%.1f") metri")
+            }
+        }
+    }
+
+    private func placements(in size: CGSize) -> [Placement] {
+        guard size.width > 100, size.height > 100 else { return [] }
+        var result: [Placement] = []
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        for drone in indicators.sorted(by: { $0.id < $1.id }) where drone.bearing.isFinite && drone.distance.isFinite {
+            let x = CGFloat(sin(drone.bearing)), y = CGFloat(-cos(drone.bearing))
+            let verticalRadius = max(50, size.height / 2 - (y < 0 ? 88 : 62))
+            let base = CGPoint(x: center.x + x * (size.width / 2 - 48), y: center.y + y * verticalRadius)
+            let offsets: [CGFloat] = [0, -42, 42, -84, 84, -126, 126, -168, 168]
+            let candidates = offsets.map { offset in
+                CGPoint(x: min(size.width - 44, max(44, base.x - y * offset)),
+                        y: min(size.height - 44, max(66, base.y + x * offset)))
+            }
+            let point = candidates.first { candidate in
+                let overlapsBanner = reserveTop && candidate.y < 126 && abs(candidate.x - center.x) < 140
+                let overlapsControl = candidate.y > size.height - 98 && abs(candidate.x - center.x) > size.width / 2 - 170
+                return !overlapsBanner && !overlapsControl && result.allSatisfy {
+                    abs($0.point.x - candidate.x) >= 84 || abs($0.point.y - candidate.y) >= 36
+                }
+            } ?? candidates.last ?? base
+            result.append(Placement(indicator: drone, point: point))
+        }
+        return result
+    }
+
+    private func color(for kind: DroneKind) -> Color {
+        switch kind {
+        case .scout: .yellow
+        case .sentinel: .orange
+        case .titan: .red
+        case .phantom: .purple
+        }
     }
 }
 

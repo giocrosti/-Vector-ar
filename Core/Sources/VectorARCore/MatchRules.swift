@@ -92,6 +92,20 @@ public struct MatchRules: Sendable {
     public private(set) var isCharging = false
     public private(set) var isOverheated = false
     public private(set) var wave = 1
+    public private(set) var intermission: Float = 0
+
+    public enum Pickup: Int, CaseIterable, Sendable {
+        case health, ammo, bonus
+    }
+
+    public mutating func collect(_ pickup: Pickup) {
+        guard configuration.mode == .survival, !isFinished else { return }
+        switch pickup {
+        case .health: playerHealth = min(100, playerHealth + 25)
+        case .ammo: applyBonus(.energyRecharge)
+        case .bonus: applyBonus(.shield)
+        }
+    }
     public private(set) var drones: [MatchDrone] = []
     public private(set) var reloadRemaining: Float = 0
     public private(set) var cooldownRemaining: Float = 0
@@ -168,7 +182,7 @@ public struct MatchRules: Sendable {
     private var waveDroneCount: Int { min(24, wave + 2) }
 
     public var nextDroneKind: DroneKind? {
-        guard !isFinished, drones.count < maxActiveDrones else { return nil }
+        guard !isFinished, intermission == 0, drones.count < maxActiveDrones else { return nil }
         if let replacement = pendingReplacements.first { return replacement.kind }
         if configuration.mode != .survival { return DroneKind.allCases[nextID % DroneKind.allCases.count] }
         guard spawnedInWave < waveDroneCount else { return nil }
@@ -216,6 +230,7 @@ public struct MatchRules: Sendable {
         guard active, !isFinished, deltaTime.isFinite, deltaTime > 0 else { return }
         let delta = min(deltaTime, remainingTime ?? deltaTime)
         stats.elapsed += delta
+        intermission = max(0, intermission - delta)
         if cooldownRemaining > 0 {
             let next = cooldownRemaining - delta
             cooldownRemaining = next > 0.000001 ? next : 0
@@ -339,6 +354,7 @@ public struct MatchRules: Sendable {
         }
         if configuration.mode == .survival && spawnedInWave == waveDroneCount &&
             drones.isEmpty && pendingReplacements.isEmpty {
+            intermission = 4.5
             wave += 1
             spawnedInWave = 0
         }

@@ -19,4 +19,20 @@ final class SoundDesignTests: XCTestCase {
         XCTAssertEqual(SoundCue.weapon(.nova), .nova)
         XCTAssertTrue(SoundDesign.samples(for: .hit, sampleRate: 0).isEmpty)
     }
+
+    func testDroneLoopsAndMusicStemsShareStableDurations() {
+        let rate = 8_000
+        let drones = DroneKind.allCases.map { SoundCue.drone($0) }
+        XCTAssertEqual(Set(drones.map(\.rawValue)).count, 4)
+        for cue in drones {
+            XCTAssertTrue(cue.isLoop)
+            XCTAssertEqual(SoundDesign.samples(for: cue, sampleRate: rate).count, rate * 2)
+        }
+        let base = SoundDesign.samples(for: .ambient, sampleRate: rate)
+        let tension = SoundDesign.samples(for: .musicTension, sampleRate: rate)
+        XCTAssertEqual(base.count, rate * 8)
+        XCTAssertEqual(tension.count, base.count)
+        XCTAssertNotEqual(base, tension)
+        XCTAssertFalse(SoundCue.pulse.isLoop)
+    }
 }

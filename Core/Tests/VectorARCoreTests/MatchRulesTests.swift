@@ -152,6 +152,19 @@ final class MatchRulesTests: XCTestCase {
         XCTAssertNil(match.spawnDrone())
     }
 
+    func testPickupsHealResupplyAndShield() {
+        var match = MatchRules(configuration: MatchConfiguration(mode: .survival))
+        match.applyProjectileDamage(35)
+        match.collect(.health)
+        XCTAssertEqual(match.playerHealth, 90)
+        match.fire()
+        match.resolveShot(.miss)
+        match.collect(.ammo)
+        XCTAssertEqual(match.ammoRemaining, match.magazineCapacity)
+        match.collect(.bonus)
+        XCTAssertEqual(match.playerShield, 100)
+    }
+
     func testProgressiveSurvivalWavesAndPeriodicBoss() throws {
         var match = MatchRules(configuration: MatchConfiguration(mode: .survival, weapon: .nova))
         var kinds: Set<DroneKind> = []
@@ -173,6 +186,12 @@ final class MatchRulesTests: XCTestCase {
                 count += 1
             }
             XCTAssertEqual(match.wave, wave + 1)
+            XCTAssertNil(match.nextDroneKind)
+            XCTAssertEqual(match.intermission, 4.5)
+            match.update(deltaTime: 4)
+            XCTAssertNil(match.nextDroneKind)
+            match.update(deltaTime: 0.5)
+            XCTAssertNotNil(match.nextDroneKind)
             counts.append(count)
         }
         XCTAssertEqual(counts, [3, 4, 5, 6, 7])

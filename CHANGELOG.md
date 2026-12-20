@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione gameplay · fase 6 — HUD, audio e ondate 0.12
+
+Indicatori dei droni, audio posizionale, aptica per arma, pausa di 4,5 secondi, boss e raccolte in aree osservate.
+
 ## Revisione gameplay · fase 5 — Grafica 0.11
 
 Modelli procedurali PBR, luci emissive, ombre, riflessi e particelle. La fase 4 ha superato 95 test Core e 7 Python.

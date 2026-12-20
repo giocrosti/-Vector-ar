@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 6 — HUD, audio e ondate 0.12
+
+Verifica suono con interruttore silenzioso e opzione disattivata e attivata, posizione dei ronzii e conto alla rovescia. Controlla boss alla quinta ondata, vita, munizioni e scudo dai punti di raccolta. Evita zone con ostacoli.
+
 ## Revisione gameplay · fase 5 — Grafica 0.11
 
 Confronta 0.10 e 0.11 dalla stessa posizione e illuminazione. Acquisisci immagini dei droni a 5 m e degli impatti a 4 m. Misura FPS e temperatura con quattro droni e due esplosioni.
