@@ -3,6 +3,7 @@ import VectorARCore
 
 struct HomeView: View {
     private let graphite = Color(red: 0.035, green: 0.055, blue: 0.075)
+    @State private var previewActive = true
 
     var body: some View {
         NavigationStack {
@@ -23,7 +24,10 @@ struct HomeView: View {
                                 .accessibilityHidden(true)
                         }
 
-                        DronePreview()
+                        Group {
+                            if previewActive { DronePreview() }
+                            else { graphite }
+                        }
                             .frame(height: 200)
                             .clipShape(RoundedRectangle(cornerRadius: 18))
                             .overlay(alignment: .bottomLeading) {
@@ -44,18 +48,18 @@ struct HomeView: View {
                                 Spacer()
                                 Image(systemName: "chevron.right")
                             }.padding(18).foregroundStyle(graphite).background(.cyan, in: RoundedRectangle(cornerRadius: 15))
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(.plain).accessibilityIdentifier("home.play")
 
                         VStack(spacing: 10) {
-                            NavigationLink { EquipmentScreen() } label: { menuRow("Equipaggiamento", icon: "bolt.horizontal.circle") }
+                            NavigationLink { EquipmentScreen() } label: { menuRow("Equipaggiamento", icon: "bolt.horizontal.circle") }.accessibilityIdentifier("home.equipment")
                             NavigationLink { MatchHistoryScreen() } label: { menuRow("Statistiche", icon: "chart.bar.xaxis") }
-                            NavigationLink { SettingsScreen() } label: { menuRow("Impostazioni", icon: "slider.horizontal.3") }
+                            NavigationLink { SettingsScreen() } label: { menuRow("Impostazioni", icon: "slider.horizontal.3") }.accessibilityIdentifier("home.settings")
                         }.buttonStyle(.plain)
 
                         Label("Gioco offline", systemImage: "checkmark.shield")
                             .font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: 520, alignment: .leading).padding(24)
-                }
+                }.onAppear { previewActive = true }.onDisappear { previewActive = false }
             }.navigationBarHidden(true)
         }.preferredColorScheme(.dark)
     }

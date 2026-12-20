@@ -2,18 +2,6 @@ import Combine
 import Foundation
 import VectorARCore
 
-enum GraphicsProfile: String, CaseIterable, Identifiable, Codable, Sendable {
-    case batterySaver, balanced, high
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .batterySaver: "Risparmio energetico"
-        case .balanced: "Bilanciato"
-        case .high: "Qualità elevata"
-        }
-    }
-}
-
 @MainActor
 final class GamePreferences: ObservableObject {
     static let shared = GamePreferences()
@@ -28,6 +16,9 @@ final class GamePreferences: ObservableObject {
     @Published var ambientVolume: Double { didSet { save(ambientVolume, "ambientVolume") } }
     @Published var graphicsProfile: GraphicsProfile { didSet { save(graphicsProfile.rawValue, "graphicsProfile") } }
     @Published var selectedWeapon: WeaponKind { didSet { save(selectedWeapon.rawValue, "selectedWeapon") } }
+    @Published var debugOptions: GameDebugOptions {
+        didSet { if let encoded = try? JSONEncoder().encode(debugOptions) { save(encoded, "debugOptions") } }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -40,6 +31,10 @@ final class GamePreferences: ObservableObject {
         ambientVolume = min(1, max(0, defaults.object(forKey: "VectorAR.ambientVolume") as? Double ?? 0.25))
         graphicsProfile = GraphicsProfile(rawValue: defaults.string(forKey: "VectorAR.graphicsProfile") ?? "") ?? .balanced
         selectedWeapon = WeaponKind(rawValue: defaults.string(forKey: "VectorAR.selectedWeapon") ?? "") ?? .pulse
+        if let data = defaults.data(forKey: "VectorAR.debugOptions"),
+           let saved = try? JSONDecoder().decode(GameDebugOptions.self, from: data) {
+            debugOptions = saved
+        } else { debugOptions = GameDebugOptions() }
     }
 
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: "VectorAR.\(key)") }

@@ -6,7 +6,7 @@ La compilazione avviene sui runner macOS di GitHub Actions. Windows serve per ac
 
 1. Accedi al [repository VECTOR AR](https://github.com/giocrosti/-Vector-ar).
 2. Apri **Actions** e abilita i workflow se richiesto da GitHub.
-3. Seleziona **Compila VECTOR AR unsigned** e premi **Run workflow**, scegliendo il branch `main`.
+3. Seleziona **Compila VECTOR AR unsigned** e premi **Run workflow**, scegliendo il branch `main`. Se vuoi eseguire anche i test UI sul simulatore, abilita l'opzione `run_ui_tests`.
 4. Apri l'esecuzione, attendi il risultato e, se tutti i passaggi sono verdi, scarica **VectorAR-unsigned** nella sezione Artifacts.
 5. Estrai lo ZIP per ottenere `VectorAR-unsigned.ipa`. Se la compilazione fallisce, scarica **VectorAR-build-logs** e condividi il log dell'errore.
 

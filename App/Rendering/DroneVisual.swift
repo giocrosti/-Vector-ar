@@ -102,4 +102,8 @@ enum DroneVisual {
     static func setShield(_ model: Entity, active: Bool) {
         model.findEntity(named: "shield")?.isEnabled = active
     }
+
+    static func setDetail(_ model: Entity, enabled: Bool) {
+        for child in model.children where child.name.hasPrefix("rotor") { child.isEnabled = enabled }
+    }
 }

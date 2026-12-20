@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PracticeHUD: View {
     @ObservedObject var controller: ScanController
+    var showDiagnostics: () -> Void
     @ObservedObject private var preferences = GamePreferences.shared
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var pressing = false
@@ -63,6 +64,8 @@ struct PracticeHUD: View {
             }
             Spacer(minLength: 4)
             HStack(spacing: 9) {
+                Button(action: showDiagnostics) { Image(systemName: "waveform.path.ecg").frame(width: 40, height: 40) }
+                    .buttonStyle(.bordered).accessibilityLabel("Diagnostica")
                 Button { controller.setPracticePaused(!match.paused) } label: {
                     Image(systemName: match.paused ? "play.fill" : "pause.fill").frame(width: 40, height: 40)
                 }.buttonStyle(.bordered).tint(.cyan)

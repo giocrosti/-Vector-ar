@@ -38,6 +38,8 @@ struct PracticeSnapshot: Equatable {
     var chargeProgress = 0.0
     var message = "Avvia una partita dopo la scansione."
     var targetBearing: Double?
+    var debugDrones: [String] = []
+    var debugClearances: [String] = []
 }
 
 /// Single-player match presentation and integration with the live AR environment.
@@ -48,6 +50,7 @@ final class PracticeSession {
     private let audio = GameAudio()
     private let haptics = GameHaptics()
     private let effects = GameEffects()
+    private let preferences = GamePreferences.shared
     private let onChange: @MainActor (PracticeSnapshot) -> Void
     private var state = PracticeSnapshot()
     private var rules = MatchRules(configuration: MatchConfiguration())
@@ -62,15 +65,28 @@ final class PracticeSession {
     private var fireHeld = false
     private var accessibilityCharge = false
     private var historyRecorded = false
+    private weak var debugRenderer: SceneDebugRenderer?
+    private var debugShots: [DebugShotData] = []
+    private var lastDebug = -Double.infinity
+    private var clearanceInFlight = false
+    private var lastDroneLabels: [String] = []
+    private var lastClearances: [String] = []
+    private var lastDiagnosticReport: GameDiagnosticReport?
 
     init(onChange: @escaping @MainActor (PracticeSnapshot) -> Void) {
         self.onChange = onChange
     }
 
-    func start(configuration: MatchConfiguration, view: ARView, worker: ScanSessionDelegate) {
+    func start(configuration: MatchConfiguration, view: ARView, worker: ScanSessionDelegate, debugRenderer: SceneDebugRenderer) {
         stop()
         self.view = view
         self.worker = worker
+        self.debugRenderer = debugRenderer
+        debugShots.removeAll(keepingCapacity: true)
+        lastDroneLabels.removeAll()
+        lastClearances.removeAll()
+        lastDebug = -.infinity
+        clearanceInFlight = false
         effects.connect(view)
         audio.start()
         rules = MatchRules(configuration: configuration)
@@ -83,7 +99,7 @@ final class PracticeSession {
             while !Task.isCancelled {
                 guard self != nil else { return }
                 await self?.tick()
-                try? await Task.sleep(for: .milliseconds(80))
+                try? await Task.sleep(for: .seconds(self?.tuning.gameInterval ?? 0.09))
             }
         }
     }
@@ -93,12 +109,14 @@ final class PracticeSession {
             cancelInput()
             if !rules.isFinished { rules.finish() }
             recordResult()
+            lastDiagnosticReport = diagnosticReport()
         }
         epoch += 1
         loop?.cancel()
         loop = nil
         removeDrones(requeue: false)
-        effects.clear()
+        effects.disconnect()
+        debugRenderer?.clearGame()
         audio.stop()
         haptics.stop()
         view = nil
@@ -132,6 +150,8 @@ final class PracticeSession {
         cancelInput()
         removeDrones(requeue: true)
         effects.clear()
+        debugRenderer?.clearGame()
+        clearanceInFlight = false
         audio.pause()
         state.paused = true
         state.message = message
@@ -222,6 +242,8 @@ final class PracticeSession {
             self.shotInFlight = false
             self.effects.beam(origin: ray.origin, direction: ray.direction, distance: visualDistance, weapon: weapon)
             let point = ray.origin + simd_normalize(ray.direction) * visualDistance
+            self.noteDebugShot(DebugShotData(start: ray.origin, end: point, result: result,
+                hasImpact: visualDistance > 0.19 && result != .miss))
             self.completeShot(result, targetID: target?.id, distance: target?.distance, impact: visualDistance > 0.19 ? point : nil)
         }
     }
@@ -279,7 +301,11 @@ final class PracticeSession {
         let camera = SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)
         let forward = -SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z)
         let currentEpoch = epoch
-        if now >= nextSpawnTime, let kind = rules.nextDroneKind, drones.count < rules.maxActiveDrones {
+        let limit = min(rules.maxActiveDrones, tuning.maxActiveDrones)
+        if drones.count > limit {
+            for id in drones.keys.sorted(by: >).prefix(drones.count - limit) { removeDrone(id, requeue: true) }
+        }
+        if now >= nextSpawnTime, let kind = rules.nextDroneKind, drones.count < limit {
             nextSpawnTime = now + 0.45
             let position = await worker.findTarget(camera: camera, forward: forward, radius: kind.configuration.radius,
                                                    margin: safetyMargin, otherDrones: obstacles(excluding: nil))
@@ -304,6 +330,7 @@ final class PracticeSession {
             let offset = nearest.position - camera
             state.targetBearing = Double(atan2(simd_dot(offset, right), simd_dot(offset, forward)))
         } else { state.targetBearing = nil }
+        refreshGameDebug(now: now, worker: worker, epoch: currentEpoch)
         publish()
     }
 
@@ -321,7 +348,9 @@ final class PracticeSession {
         guard valid else { removeDrone(drone.id, requeue: true); return }
 
         drone.updateVisibility(camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id))
-        DroneVisual.animate(drone.model, elapsed: rules.stats.elapsed, reduceEffects: effects.reduced)
+        let detailed = tuning.preferredFPS == 60 && distance < 3.5
+        DroneVisual.setDetail(drone.model, enabled: detailed)
+        DroneVisual.animate(drone.model, elapsed: rules.stats.elapsed, reduceEffects: effects.reduced || !detailed)
         DroneVisual.setShield(drone.model, active: logical.shield > 0)
         let line = await worker.evaluateShot(origin: position, direction: camera - position, center: camera, radius: 0.15)
         guard canAdvance(epoch: currentEpoch), drones[drone.id] === drone else { return }
@@ -331,6 +360,8 @@ final class PracticeSession {
         if decision.wantsFire && line == .hit && drone.visible && rules.configuration.mode != .training && !rules.attacksDisabled {
             if rules.receiveAttack(from: drone.id) {
                 effects.beam(origin: position, direction: camera - position, distance: max(0, distance - 0.15))
+                let end = position + simd_normalize(camera - position) * max(0, distance - 0.15)
+                noteDebugShot(DebugShotData(start: position, end: end, result: .hit, hasImpact: true))
                 feedback(.enemy, at: position)
                 state.message = "Colpo del \(drone.kind.label)! Riparati dietro una copertura reale."
             }
@@ -400,6 +431,7 @@ final class PracticeSession {
         loop = nil
         removeDrones(requeue: false)
         effects.clear()
+        debugRenderer?.clearGame()
         audio.stop()
         haptics.stop()
         state.finished = true
@@ -420,12 +452,59 @@ final class PracticeSession {
         haptics.play(cue)
     }
 
+    private var tuning: PerformanceTuning { DevicePerformance.tuning(for: preferences.graphicsProfile) }
+
+    private func noteDebugShot(_ shot: DebugShotData) {
+        debugShots.append(shot)
+        if debugShots.count > 6 { debugShots.removeFirst(debugShots.count - 6) }
+    }
+
+    private func refreshGameDebug(now: Double, worker: ScanSessionDelegate, epoch currentEpoch: Int) {
+        let options = preferences.debugOptions
+        guard now - lastDebug >= tuning.debugInterval else { return }
+        lastDebug = now
+        let ordered = drones.values.sorted { $0.id < $1.id }
+        lastDroneLabels = ordered.map { "\($0.kind.label) #\($0.id): \($0.label), \($0.autonomy.route.count) punti" }
+        state.debugDrones = options.aiStates ? lastDroneLabels : []
+        if options.showsGameGeometry {
+            let data = ordered.map { DebugDroneData(position: $0.position, radius: $0.radius, path: $0.autonomy.route) }
+            debugRenderer?.renderGame(drones: data, shots: debugShots, options: options)
+        } else { debugRenderer?.clearGame() }
+        guard options.obstacleDistance, !ordered.isEmpty else { state.debugClearances = []; return }
+        guard !clearanceInFlight else { return }
+        clearanceInFlight = true
+        let positions = ordered.map { (id: $0.id, kind: $0.kind, point: $0.position) }
+        Task { [weak self] in
+            var labels: [String] = []
+            for drone in positions {
+                let clearance = await worker.debugClearance(at: drone.point)
+                labels.append("\(drone.kind.label) #\(drone.id): raggio libero \(String(format: "%.2f", clearance)) m")
+            }
+            guard let self, self.epoch == currentEpoch else { return }
+            self.clearanceInFlight = false
+            guard self.state.active, !self.state.paused, !self.rules.isFinished else { return }
+            self.lastClearances = labels
+            self.state.debugClearances = self.preferences.debugOptions.obstacleDistance ? labels : []
+            self.publish()
+        }
+    }
+
+    func diagnosticReport() -> GameDiagnosticReport? {
+        guard state.active else { return lastDiagnosticReport }
+        return GameDiagnosticReport(configuration: rules.configuration, statistics: rules.stats,
+            playerEnergy: rules.playerHealth, shield: rules.playerShield, weaponEnergy: rules.weaponEnergy,
+            heat: rules.heat, wave: rules.wave, droneStates: lastDroneLabels, clearances: lastClearances,
+            recentShotResults: debugShots.map { $0.result.rawValue })
+    }
+
     private func publish() {
         let stats = rules.stats
         state.finished = rules.isFinished
         state.hasTarget = !drones.isEmpty
         state.activeDrones = drones.count
         if drones.isEmpty { state.targetBearing = nil }
+        if !preferences.debugOptions.aiStates { state.debugDrones = [] }
+        if !preferences.debugOptions.obstacleDistance { state.debugClearances = [] }
         state.score = stats.score
         state.shots = stats.shots
         state.hits = stats.hits

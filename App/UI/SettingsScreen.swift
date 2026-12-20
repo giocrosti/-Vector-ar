@@ -1,4 +1,5 @@
-﻿import SwiftUI
+import SwiftUI
+import VectorARCore
 
 struct SettingsScreen: View {
     @ObservedObject private var preferences = GamePreferences.shared
@@ -17,6 +18,7 @@ struct SettingsScreen: View {
                 LabeledContent("Volume ambiente", value: "\(Int(preferences.ambientVolume * 100))%")
                 Slider(value: $preferences.ambientVolume, in: 0...1).accessibilityLabel("Volume ambiente")
             }
+            DebugOptionsSection()
             Section("Grafica") {
                 Picker("Profilo", selection: $preferences.graphicsProfile) {
                     ForEach(GraphicsProfile.allCases) { profile in Text(profile.label).tag(profile) }

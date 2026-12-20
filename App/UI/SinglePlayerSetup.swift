@@ -31,6 +31,7 @@ struct SinglePlayerSetup: View {
             }
             Section {
                 NavigationLink("Prepara l’arena") { ScannerScreen(configuration: config) }
+                    .accessibilityIdentifier("setup.scan")
             }
         }.navigationTitle("Partita singola")
     }

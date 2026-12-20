@@ -1,5 +1,10 @@
 # Stato del progetto
 
+## Milestone 7 — in corso (finale single player)
+
+- Profili grafici adattivi, gestione termica e dell'energia, pool di effetti, dettaglio dinamico, diagnostica estesa della scena e della partita. Test Core e test UI del simulatore in preparazione.
+- Milestone 6 multiplayer rinviata per decisione dell'utente; nessuna funzionalità multiplayer sviluppata.
+
 ## Milestone 5 — completata (build e test automatici)
 
 - Implementati interfaccia single player, HUD adattivo, anteprima 3D senza fotocamera, quattro modelli distinti e propulsori animati, fasci di tiro limitati dalla geometria, particelle, audio spaziale originale, feedback aptico e impostazioni persistenti.

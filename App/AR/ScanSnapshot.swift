@@ -14,6 +14,9 @@ struct ScanSnapshot: Encodable, Sendable {
     var fps = 0.0
     var frameTimeMS = 0.0
     var thermalState = "In attesa"
+    var captureFPS = 0
+    var preferredFPS = 60
+    var profile = "Bilanciato"
     var capabilities: [String] = []
     var errorMessage: String?
     var barrierCount = 0
@@ -26,6 +29,7 @@ struct ScanSnapshot: Encodable, Sendable {
     var freeCells = 0
     var occupiedCells = 0
     var totalCells = 0
+    var geometryFresh = false
 
     var safety: ArenaSafety {
         ArenaSafety(trackingNormal: isTrackingNormal, scanReady: isReady, nearBoundary: boundaryWarning)
@@ -36,6 +40,7 @@ struct ScanSnapshot: Encodable, Sendable {
         instruction = guidance
         isTrackingNormal = false
         isReady = false
+        geometryFresh = false
         canSaveEnvironment = false
         boundaryWarning = false
         fps = 0
@@ -62,7 +67,7 @@ struct ScanCapabilities {
         return result
     }
 
-    func configuration() -> ARWorldTrackingConfiguration {
+    func configuration(profile: GraphicsProfile) -> ARWorldTrackingConfiguration {
         let config = ARWorldTrackingConfiguration()
         config.sceneReconstruction = classified ? .meshWithClassification : .mesh
         // On iOS 18 these plane options are part of world tracking, without separate probes.
@@ -72,6 +77,13 @@ struct ScanCapabilities {
             config.frameSemantics.union(.smoothedSceneDepth)
         ) {
             config.frameSemantics.insert(.smoothedSceneDepth)
+        }
+        let tuning = DevicePerformance.tuning(for: profile)
+        let formats = ARWorldTrackingConfiguration.supportedVideoFormats
+        let matching = formats.filter { $0.framesPerSecond == tuning.preferredFPS }
+        if let format = (profile == .high && tuning.preferredFPS == 60 ? matching.first : matching.last)
+            ?? formats.filter({ $0.framesPerSecond <= tuning.preferredFPS }).max(by: { $0.framesPerSecond < $1.framesPerSecond }) {
+            config.videoFormat = format
         }
         return config
     }

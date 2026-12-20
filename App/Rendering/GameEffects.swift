@@ -3,17 +3,25 @@ import UIKit
 import simd
 import VectorARCore
 
-/// Short-lived world-space effects, clipped by the physical shot query and the
-/// RealityKit scene-understanding depth buffer. The pool is bounded.
+/// Short-lived world-space effects with reusable meshes and bounded entity pools.
 @MainActor
 final class GameEffects {
     private weak var view: ARView?
-    private var anchors: [UUID: AnchorEntity] = [:]
-    private var order: [UUID] = []
+    private lazy var beamMesh = MeshResource.generateCylinder(height: 1, radius: 1)
+    private lazy var particleMesh = MeshResource.generateBox(size: 1)
+    private var beams: [BeamSlot] = []
+    private var bursts: [BurstSlot] = []
+    private var nextBeam = 0
+    private var nextBurst = 0
 
-    func connect(_ view: ARView) { self.view = view }
+    func connect(_ view: ARView) {
+        guard self.view !== view else { return }
+        disconnect()
+        self.view = view
+    }
 
     var reduced: Bool { GamePreferences.shared.reduceEffects || UIAccessibility.isReduceMotionEnabled }
+    private var tuning: PerformanceTuning { DevicePerformance.tuning(for: GamePreferences.shared.graphicsProfile) }
 
     func beam(origin: SIMD3<Float>, direction: SIMD3<Float>, distance: Float, weapon: WeaponKind? = nil) {
         guard let view, distance.isFinite, distance > 0.19, simd_length_squared(direction) > 0.001 else { return }
@@ -29,62 +37,136 @@ final class GameEffects {
         case .some(.arc): color = .systemOrange
         case nil: color = .systemRed
         }
-        let anchor = AnchorEntity(world: (start + end) * 0.5)
-        let radius: Float = weapon == .nova ? 0.018 : 0.006
-        let rotation = simd_quatf(from: SIMD3(0, 1, 0), to: axis)
-        let core = ModelEntity(mesh: .generateCylinder(height: length, radius: radius), materials: [UnlitMaterial(color: color)])
-        core.orientation = rotation
-        anchor.addChild(core)
-        if !reduced {
-            var glow = UnlitMaterial(color: color)
-            glow.blending = .transparent(opacity: .init(floatLiteral: 0.22))
-            let halo = ModelEntity(mesh: .generateCylinder(height: length, radius: radius * 2.5), materials: [glow])
-            halo.orientation = rotation
-            anchor.addChild(halo)
+        let slot: BeamSlot
+        if beams.count < 6 {
+            slot = BeamSlot(view: view, mesh: beamMesh)
+            beams.append(slot)
+        } else {
+            slot = beams[nextBeam]
+            nextBeam = (nextBeam + 1) % beams.count
         }
-        view.scene.addAnchor(anchor)
-        retain(anchor, duration: reduced ? 0.08 : 0.13)
+        slot.show(center: (start + end) * 0.5, axis: axis, length: length,
+                  radius: weapon == .nova ? 0.018 : 0.006, color: color,
+                  halo: !reduced && tuning.preferredFPS == 60, duration: reduced ? 0.08 : 0.13)
     }
 
     func impact(at point: SIMD3<Float>, destroyed: Bool = false, blocked: Bool = false) {
         guard let view, !reduced, point.x.isFinite, point.y.isFinite, point.z.isFinite else { return }
-        let anchor = AnchorEntity(world: point)
-        view.scene.addAnchor(anchor)
-        let count = destroyed ? 12 : 5
-        let color: UIColor = blocked ? .systemOrange : .cyan
-        for index in 0..<count {
-            let angle = Float(index) * 2 * .pi / Float(count)
-            let up: Float = index.isMultiple(of: 2) ? 0.6 : -0.3
-            let axis = simd_normalize(SIMD3<Float>(cos(angle), up, sin(angle)))
-            let size: Float = destroyed ? 0.022 : 0.009
-            let particle = ModelEntity(mesh: .generateBox(size: [size, size * 0.55, size]), materials: [UnlitMaterial(color: color)])
-            anchor.addChild(particle)
-            let reach: Float = destroyed ? 0.24 : 0.08
-            let destination = Transform(scale: SIMD3(repeating: 0.2), rotation: simd_quatf(angle: angle, axis: SIMD3(1, 0, 0)), translation: axis * reach)
-            particle.move(to: destination, relativeTo: anchor, duration: destroyed ? 0.32 : 0.18, timingFunction: .easeOut)
+        let count = min(tuning.particleLimit, destroyed ? 16 : 5)
+        guard count > 0 else { return }
+        let slot: BurstSlot
+        if bursts.count < 4 {
+            slot = BurstSlot(view: view, mesh: particleMesh)
+            bursts.append(slot)
+        } else {
+            slot = bursts[nextBurst]
+            nextBurst = (nextBurst + 1) % bursts.count
         }
-        retain(anchor, duration: destroyed ? 0.38 : 0.22)
+        slot.show(at: point, count: count, destroyed: destroyed, color: blocked ? .systemOrange : .cyan)
     }
 
     func clear() {
-        for anchor in anchors.values { anchor.removeFromParent() }
-        anchors.removeAll(keepingCapacity: true)
-        order.removeAll(keepingCapacity: true)
+        for beam in beams { beam.hide() }
+        for burst in bursts { burst.hide() }
     }
 
-    private func retain(_ anchor: AnchorEntity, duration: Double) {
-        while order.count >= 12, let oldest = order.first { remove(oldest) }
-        let id = UUID()
-        anchors[id] = anchor
-        order.append(id)
+    func disconnect() {
+        clear()
+        for beam in beams { beam.anchor.removeFromParent() }
+        for burst in bursts { burst.anchor.removeFromParent() }
+        beams.removeAll()
+        bursts.removeAll()
+        nextBeam = 0
+        nextBurst = 0
+        view = nil
+    }
+}
+
+@MainActor
+private final class BeamSlot {
+    let anchor = AnchorEntity(world: SIMD3<Float>.zero)
+    private let core = ModelEntity()
+    private let halo = ModelEntity()
+    private let mesh: MeshResource
+    private var generation = 0
+
+    init(view: ARView, mesh: MeshResource) {
+        self.mesh = mesh
+        anchor.addChild(core)
+        anchor.addChild(halo)
+        view.scene.addAnchor(anchor)
+        anchor.isEnabled = false
+    }
+
+    func show(center: SIMD3<Float>, axis: SIMD3<Float>, length: Float, radius: Float, color: UIColor, halo enabled: Bool, duration: Double) {
+        generation += 1
+        let current = generation
+        let rotation = simd_quatf(from: SIMD3(0, 1, 0), to: axis)
+        core.model = ModelComponent(mesh: mesh, materials: [UnlitMaterial(color: color)])
+        core.transform = Transform(scale: SIMD3(radius, length, radius), rotation: rotation, translation: center)
+        halo.isEnabled = enabled
+        if enabled {
+            var glow = UnlitMaterial(color: color)
+            glow.blending = .transparent(opacity: .init(floatLiteral: 0.22))
+            halo.model = ModelComponent(mesh: mesh, materials: [glow])
+            halo.transform = Transform(scale: SIMD3(radius * 2.5, length, radius * 2.5), rotation: rotation, translation: center)
+        }
+        anchor.isEnabled = true
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
-            self?.remove(id)
+            if let self, self.generation == current { self.hide() }
         }
     }
 
-    private func remove(_ id: UUID) {
-        anchors.removeValue(forKey: id)?.removeFromParent()
-        order.removeAll { $0 == id }
+    func hide() { generation += 1; anchor.isEnabled = false }
+}
+
+@MainActor
+private final class BurstSlot {
+    let anchor = AnchorEntity(world: SIMD3<Float>.zero)
+    private let mesh: MeshResource
+    private var particles: [ModelEntity] = []
+    private var generation = 0
+
+    init(view: ARView, mesh: MeshResource) {
+        self.mesh = mesh
+        view.scene.addAnchor(anchor)
+        anchor.isEnabled = false
+    }
+
+    func show(at point: SIMD3<Float>, count: Int, destroyed: Bool, color: UIColor) {
+        generation += 1
+        let current = generation
+        while particles.count < count {
+            let particle = ModelEntity()
+            anchor.addChild(particle)
+            particles.append(particle)
+        }
+        anchor.isEnabled = true
+        for (index, particle) in particles.enumerated() {
+            particle.stopAllAnimations(recursive: false)
+            particle.isEnabled = index < count
+            guard index < count else { continue }
+            let angle = Float(index) * 2 * .pi / Float(count)
+            let up: Float = index.isMultiple(of: 2) ? 0.6 : -0.3
+            let direction = simd_normalize(SIMD3<Float>(cos(angle), up, sin(angle)))
+            let size: Float = destroyed ? 0.022 : 0.009
+            let initialScale = SIMD3<Float>(size, size * 0.55, size)
+            particle.model = ModelComponent(mesh: mesh, materials: [UnlitMaterial(color: color)])
+            particle.transform = Transform(scale: initialScale, rotation: simd_quatf(angle: 0, axis: [0, 1, 0]), translation: point)
+            let destination = Transform(scale: initialScale * 0.2,
+                rotation: simd_quatf(angle: angle, axis: [1, 0, 0]), translation: point + direction * (destroyed ? 0.24 : 0.08))
+            particle.move(to: destination, relativeTo: anchor, duration: destroyed ? 0.32 : 0.18, timingFunction: .easeOut)
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(destroyed ? 0.38 : 0.22))
+            if let self, self.generation == current { self.hide() }
+        }
+    }
+
+    func hide() {
+        generation += 1
+        for particle in particles { particle.stopAllAnimations(recursive: false) }
+        anchor.isEnabled = false
     }
 }

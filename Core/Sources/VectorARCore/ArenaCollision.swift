@@ -151,6 +151,28 @@ public enum ArenaCollision {
             && clear(from: from, to: to, radius: padding, meshes: meshes)
     }
 
+    /// Radius in meters of a verified free sphere around the point. Binary
+    /// search returns only a tested lower bound, including mesh contact and
+    /// unknown occupancy under the same rules as movement.
+    public static func verifiedClearance(at point: SIMD3<Float>, meshes: [CollisionMesh],
+                                         grid: ScanOccupancyGrid, maxRadius: Float = 1) -> Float {
+        guard point.isFinitePoint, maxRadius.isFinite, maxRadius > 0,
+              grid.state(at: point) == .free, meshes.allSatisfy(\.isValid) else { return 0 }
+        var low: Float = 0
+        var high = min(maxRadius, grid.arenaRadiusBound(at: point))
+        func verified(_ radius: Float) -> Bool {
+            canMove(from: point, to: point, radius: radius, margin: 0, meshes: meshes, grid: grid)
+        }
+        if verified(high) { return high }
+        for _ in 0..<12 {
+            let midpoint = low + (high - low) * 0.5
+            guard midpoint > low && midpoint < high else { break }
+            if verified(midpoint) { low = midpoint }
+            else { high = midpoint }
+        }
+        return low
+    }
+
     /// Distance usable for rendering a beam. It stops at the nearest real mesh
     /// or at the boundary of measured free space, even for an untargeted shot.
     public static func visibleRayLength(origin: SIMD3<Float>, direction: SIMD3<Float>, maxDistance: Float,

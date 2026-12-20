@@ -7,7 +7,8 @@
 | `python -m unittest discover -s Tests -p 'test_*.py' -v` | Permessi, icona e packaging su Windows o macOS |
 | `swift test --package-path Core` | Compilazione del package e XCTest, su macOS con Xcode |
 | `bash Scripts/build_unsigned.sh` | Generazione progetto, test, build iOS arm64 e verifica Mach-O |
-| `python Scripts/verify_ipa.py percorso/VectorAR-unsigned.ipa --version 0.2.0` | Verifica locale di integrità, architettura e assenza di firma dell'IPA scaricato |
+| `RUN_SIMULATOR_TESTS=true bash Scripts/build_unsigned.sh` | Include le prove UI su iPhone 16 Pro simulato (Xcode 16.4) |
+| `python Scripts/verify_ipa.py percorso/VectorAR-unsigned.ipa --version 0.7.0` | Verifica locale di integrità, architettura e assenza di firma dell'IPA scaricato |
 
 La pipeline GitHub Actions esegue questi controlli prima del packaging. Conserva il log della compilazione, i risultati XCTest e il risultato Xcode negli artifact. I test di packaging usano bundle sintetici per verificare la struttura e il rifiuto di input errati.
 
@@ -58,3 +59,17 @@ Su iPhone prova tutte e tre le modalità. Configura bersagli statici e mobili in
 ## Milestone 5
 
 Verifiche automatiche per le forme d'onda dei suoni originali e per la distanza visiva del laser, limitata da ostacoli e zone sconosciute. Su iPhone controlla menu e anteprima, resa dei quattro modelli, rottura dello scudo Titan, mimetizzazione Phantom, laser, particelle, audio spaziale, feedback aptico e impostazioni. Prova l'HUD sia in orizzontale sia in verticale. Attiva i comandi mancini e la riduzione degli effetti e verifica che le preferenze vengano conservate al riavvio.
+
+## Milestone 7
+
+La regressione Core include i test sintetici 01–08, navigazione, punteggi, armi, suoni, profili prestazionali e diagnostica geometrica. Il workflow può eseguire anche i test UI del simulatore, selezionando `run_ui_tests` all'avvio.
+
+### Prove finali su iPhone 15 Pro
+
+1. Installa l'IPA tramite AltStore e prova menu, impostazioni, scansione, salvataggio e ripristino.
+2. In Allenamento prova i casi di muro davanti/dietro il bersaglio e l'occlusione parziale. Controlla che il laser si arresti e che il punteggio aumenti solo quando il centro del mirino colpisce una parte esposta.
+3. In Sopravvivenza prova più droni, una porta libera e ostacoli reali. Osserva il comportamento vicino ai limiti dell'arena e dopo una perdita del tracking.
+4. Prova i tre profili grafici e il risparmio energetico iOS. Registra FPS AR, tempo frame, stato termico e comportamento quando il gioco adatta il formato di acquisizione. Il target è 60 FPS quando sostenibile, da misurare fisicamente.
+5. Attiva le singole opzioni di diagnostica, esporta un JSON dopo una partita e verifica che non contenga fotografie o mappe. In caso di problema condividi il log, la versione dell'app e una descrizione riproducibile.
+
+I test UI del simulatore verificano navigazione e gestione dell'hardware non supportato. Le prove LiDAR, firma e installazione personale, audio spaziale, feedback aptico e prestazioni reali restano separate.

@@ -18,7 +18,10 @@ struct ScannerScreen: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
                 }
-                PracticeHUD(controller: controller)
+                PracticeHUD(controller: controller) {
+                    if !controller.practice.paused && !controller.practice.finished { controller.setPracticePaused(true) }
+                    showDiagnostics = true
+                }
             } else {
             VStack(spacing: 10) {
                 HStack {
@@ -29,6 +32,7 @@ struct ScannerScreen: View {
                     Button { showControls = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Controlli scansione")
                 }.font(.subheadline.weight(.semibold))
                 Text(controller.snapshot.instruction).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("scanner.instruction")
                 if controller.snapshot.boundaryWarning {
                     Label("Vicino al limite dell’arena. Fermati e controlla lo spazio.", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption.weight(.semibold)).foregroundStyle(.orange)
@@ -60,6 +64,7 @@ struct ScannerScreen: View {
             }.padding(16).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)).padding()
             }
         }
+        .overlay(alignment: .leading) { DebugStatusOverlay(controller: controller).padding(.leading, 8) }
         .navigationTitle("Scansione LiDAR").navigationBarTitleDisplayMode(.inline)
         .toolbar(controller.practice.active ? .hidden : .visible, for: .navigationBar)
         .sheet(isPresented: $showControls) { ScanControls(controller: controller) }

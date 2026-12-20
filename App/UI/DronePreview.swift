@@ -47,10 +47,11 @@ struct DronePreview: UIViewRepresentable {
                 let start = ProcessInfo.processInfo.systemUptime
                 while !Task.isCancelled, let drone {
                     let elapsed = Float(ProcessInfo.processInfo.systemUptime - start)
-                    let reduced = GamePreferences.shared.reduceEffects || UIAccessibility.isReduceMotionEnabled
+                    let preferences = GamePreferences.shared
+                    let reduced = preferences.reduceEffects || UIAccessibility.isReduceMotionEnabled || DevicePerformance.tuning(for: preferences.graphicsProfile).preferredFPS == 30
                     drone.orientation = simd_quatf(angle: reduced ? 0.5 : 0.5 + sin(elapsed * 0.65) * 0.85, axis: [0, 1, 0])
                     DroneVisual.animate(drone, elapsed: elapsed, reduceEffects: reduced)
-                    try? await Task.sleep(for: .milliseconds(32))
+                    try? await Task.sleep(for: .milliseconds(reduced ? 100 : 32))
                 }
             }
         }

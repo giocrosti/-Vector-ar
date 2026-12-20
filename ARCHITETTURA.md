@@ -47,11 +47,19 @@
 - `SoundDesign` nel Core produce campioni originali ripetibili. `GameAudio` usa nodi AVFoundation riutilizzati e l'orientamento della fotocamera per l'audio 3D. `GameHaptics` riproduce pattern di breve durata.
 - `GamePreferences` salva equipaggiamento, volumi, audio spaziale, feedback aptico, comandi mancini e opzioni di riduzione degli effetti.
 
+## Milestone 7 — single player
+
+- `PerformanceTuning` seleziona frequenza di campionamento, limite di ricerca, aggiornamenti, FPS obiettivo e numero di droni secondo profilo e stato del dispositivo. Il server di scansione limita e recupera gli aggiornamenti mesh in attesa. I controlli di sicurezza restano invariati.
+- Il formato di acquisizione viene selezionato dalle configurazioni ARKit effettivamente supportate. Una riduzione per temperatura o risparmio energetico sospende il gioco e innesca il recupero del tracking.
+- Gli effetti e le primitive diagnostiche usano pool di entità e risorse geometriche; i livelli di dettaglio dei droni si adattano a profilo e distanza.
+- Il renderer diagnostico mostra campioni locali di voxel, normali, navigabilità, volumi di collisione, percorsi e raggi reali; le metriche e gli stati provengono dagli snapshot. L'esportazione JSON non contiene immagini o mappe dell'ambiente.
+- La suite include XCTest del Core, verifiche Python di packaging e test UI facoltativi sul simulatore iOS. I test su LiDAR, occlusione, firma e prestazioni richiedono iPhone reale.
+
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.
 - Il motore tratterà spazio libero osservato, occupato e sconosciuto come stati distinti. Lo spazio sconosciuto resterà escluso da percorso e spawn.
 - Occlusione, collisioni continue e verifica dei colpi saranno sistemi separati con test mirati.
-- La logica di gioco e di rete condividerà modelli e configurazioni centralizzate. Il multiplayer avrà coordinate calibrate e host autorevole.
+- Il multiplayer è rinviato. Quando verrà richiesto, potrà riutilizzare i modelli e le configurazioni del Core; richiederà coordinate calibrate e host autorevole.
 
 Il servizio Bonjour dichiarato segue [le indicazioni Apple sulla rete locale](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).

@@ -25,6 +25,19 @@ done
 python3 -m unittest discover -s Tests -p 'test_*.py' -v 2>&1 | tee "$LOGS/packaging-tests.log"
 swift test --package-path Core 2>&1 | tee "$LOGS/swift-tests.log"
 
+if [[ "${RUN_SIMULATOR_TESTS:-false}" == "true" ]]; then
+    xcrun simctl list devices available 2>&1 | tee "$LOGS/simulator-devices.log"
+    xcodebuild \
+        -project VectorAR.xcodeproj \
+        -scheme VectorAR \
+        -configuration Debug \
+        -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=18.5' \
+        -parallel-testing-enabled NO \
+        -derivedDataPath "$BUILD/SimulatorDerivedData" \
+        -resultBundlePath "$LOGS/SimulatorTests.xcresult" \
+        test 2>&1 | tee "$LOGS/simulator-tests.log"
+fi
+
 xcodebuild \
     -project VectorAR.xcodeproj \
     -scheme VectorAR \

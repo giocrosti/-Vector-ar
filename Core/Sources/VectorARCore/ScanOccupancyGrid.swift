@@ -5,6 +5,11 @@ public enum OccupancyState: Sendable, Equatable {
     case occupied
 }
 
+public struct DiagnosticVoxel: Sendable, Equatable {
+    public let center: SIMD3<Float>
+    public let state: OccupancyState
+}
+
 public struct ScanCoverage: Sendable, Equatable {
     public let freeCells: Int
     public let occupiedCells: Int
@@ -84,6 +89,118 @@ public struct ScanOccupancyGrid: Sendable {
 
     func center(of index: VoxelIndex) -> SIMD3<Float> {
         (SIMD3(Float(index.x), Float(index.y), Float(index.z)) + SIMD3(repeating: 0.5)) * resolution
+    }
+
+    func arenaRadiusBound(at point: SIMD3<Float>) -> Float {
+        guard index(at: point) != nil else { return 0 }
+        let scaled = SIMD3<Double>(point) / Double(resolution)
+        let distance = (0..<3).map { Double(halfCells[$0]) - abs(scaled[$0]) }.min() ?? 0
+        return Float(max(0, distance) * Double(resolution))
+    }
+
+    /// Samples a local cube, balancing the available occupancy states. Large
+    /// regions are sampled at a bounded number of deterministic positions.
+    /// The output also has a fixed diagnostic cap of 2,048 cells.
+    public func sampleDebug(around: SIMD3<Float>, halfExtent: Float, maxCount: Int,
+                            includeUnknown: Bool = true) -> [DiagnosticVoxel] {
+        guard isFinite(around), halfExtent.isFinite, halfExtent >= 0, maxCount > 0 else { return [] }
+        var low = SIMD3<Int>(repeating: 0)
+        var high = SIMD3<Int>(repeating: 0)
+        for axis in 0..<3 {
+            let r = Double(resolution)
+            let minimum = (Double(around[axis]) - Double(halfExtent)) / r - 0.5
+            let maximum = (Double(around[axis]) + Double(halfExtent)) / r - 0.5
+            let first = max(Double(-halfCells[axis]), minimum.rounded(.up))
+            let last = min(Double(halfCells[axis] - 1), maximum.rounded(.down))
+            guard first <= last else { return [] }
+            low[axis] = Int(first)
+            high[axis] = Int(last)
+        }
+
+        let xCount = high.x - low.x + 1
+        let yCount = high.y - low.y + 1
+        let zCount = high.z - low.z + 1
+        let volume = xCount * yCount * zCount
+        let probeLimit = 32_768
+        let probes = min(volume, probeLimit)
+        var occupied: [DiagnosticVoxel] = []
+        var free: [DiagnosticVoxel] = []
+        var unknown: [DiagnosticVoxel] = []
+
+        func withinRequestedCube(_ point: SIMD3<Float>) -> Bool {
+            isFinite(point) && (0..<3).allSatisfy {
+                abs(Double(point[$0]) - Double(around[$0])) <= Double(halfExtent)
+            }
+        }
+
+        for sample in 0..<probes {
+            // Choose the midpoint of each equal-sized stratum in linear index
+            // order. If the region is small, this visits every cell exactly once.
+            let linear = (sample * volume + volume / 2) / probes
+            let index = VoxelIndex(x: low.x + linear / (yCount * zCount),
+                                   y: low.y + (linear / zCount) % yCount, z: low.z + linear % zCount)
+            let point = center(of: index)
+            guard withinRequestedCube(point) else { continue }
+            let voxel = DiagnosticVoxel(center: point, state: state(at: index))
+            switch voxel.state {
+            case .occupied: occupied.append(voxel)
+            case .free: free.append(voxel)
+            case .unknown: if includeUnknown { unknown.append(voxel) }
+            }
+        }
+
+        // A sparse scan can have isolated observed cells between broad sample
+        // strata. Recover a deterministic representative when the sparse map
+        // itself is small enough to inspect within the same work bound.
+        if volume > probes && cells.count <= probeLimit && (occupied.isEmpty || free.isEmpty) {
+            var nearestOccupied: VoxelIndex?
+            var nearestFree: VoxelIndex?
+            func nearer(_ candidate: VoxelIndex, than previous: VoxelIndex?) -> Bool {
+                guard let previous else { return true }
+                func distance(_ index: VoxelIndex) -> Double {
+                    let delta = SIMD3<Double>(center(of: index)) - SIMD3<Double>(around)
+                    return delta.x * delta.x + delta.y * delta.y + delta.z * delta.z
+                }
+                let a = distance(candidate)
+                let b = distance(previous)
+                if a != b { return a < b }
+                if candidate.x != previous.x { return candidate.x < previous.x }
+                if candidate.y != previous.y { return candidate.y < previous.y }
+                return candidate.z < previous.z
+            }
+            for (index, occupancy) in cells {
+                guard (0..<3).allSatisfy({ index[$0] >= low[$0] && index[$0] <= high[$0] }),
+                      withinRequestedCube(center(of: index)) else { continue }
+                if occupied.isEmpty && occupancy == .occupied && nearer(index, than: nearestOccupied) {
+                    nearestOccupied = index
+                } else if free.isEmpty && occupancy == .free && nearer(index, than: nearestFree) {
+                    nearestFree = index
+                }
+            }
+            if let nearestOccupied { occupied.append(DiagnosticVoxel(center: center(of: nearestOccupied), state: .occupied)) }
+            if let nearestFree { free.append(DiagnosticVoxel(center: center(of: nearestFree), state: .free)) }
+        }
+
+        let groups = [occupied, free, unknown].filter { !$0.isEmpty }
+        let limit = min(2_048, maxCount, groups.reduce(0) { $0 + $1.count })
+        var quotas = groups.map { _ in 0 }
+        var remaining = limit
+        while remaining > 0 {
+            for group in groups.indices where remaining > 0 && quotas[group] < groups[group].count {
+                quotas[group] += 1
+                remaining -= 1
+            }
+        }
+        var result: [DiagnosticVoxel] = []
+        result.reserveCapacity(limit)
+        for group in groups.indices where quotas[group] > 0 {
+            let values = groups[group]
+            let quota = quotas[group]
+            for sample in 0..<quota {
+                result.append(values[(sample * values.count + values.count / 2) / quota])
+            }
+        }
+        return result
     }
 
     /// Certifies the entire swept volume, including a stationary sphere. Each

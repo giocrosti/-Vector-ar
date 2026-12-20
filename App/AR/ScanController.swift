@@ -36,6 +36,8 @@ final class ScanController: ObservableObject {
     }
 
     private let capabilities = ScanCapabilities()
+    private let preferences = GamePreferences.shared
+    private let debugRenderer = SceneDebugRenderer()
     private weak var view: ARView?
     private var worker: ScanSessionDelegate?
     private var revision = 0
@@ -45,6 +47,9 @@ final class ScanController: ObservableObject {
     private var markers: [AnchorEntity] = []
     private var history: [ScanSnapshot] = []
     private var lastLog = -Double.infinity
+    private var captureFPS = 0
+    private var lastDebugRequest = -Double.infinity
+    private var debugRequestRevision: Int?
     private lazy var practiceSession = PracticeSession { [weak self] value in
         self?.practice = value
         self?.updateDisplay()
@@ -65,6 +70,7 @@ final class ScanController: ObservableObject {
 
     fileprivate func connect(_ view: ARView) {
         self.view = view
+        debugRenderer.connect(view)
         guard capabilities.supported else { return }
         view.environment.sceneUnderstanding.options = [.occlusion, .physics, .collision, .receivesLighting]
         Task { [weak self, weak view] in
@@ -76,6 +82,7 @@ final class ScanController: ObservableObject {
     fileprivate func disconnect(_ view: ARView) {
         guard self.view === view else { return }
         stopPractice()
+        debugRenderer.disconnect()
         revision += 1
         view.session.pause()
         view.session.delegate = nil
@@ -92,6 +99,7 @@ final class ScanController: ObservableObject {
         revision += 1
         view?.session.pause()
         snapshot.suspend("In pausa", "Riprendi la scansione quando sei pronto.")
+        debugRenderer.clear()
         updateDisplay()
     }
 
@@ -105,8 +113,11 @@ final class ScanController: ObservableObject {
                 begin(in: view)
             } else if wasPaused, snapshot.errorMessage == nil {
                 snapshot.suspend("Rilocalizzazione", "Inquadra una zona già scansionata.")
+                let configuration = capabilities.configuration(profile: preferences.graphicsProfile)
+                captureFPS = configuration.videoFormat.framesPerSecond
+                snapshot.captureFPS = captureFPS
                 configureWorker(resuming: true)
-                view.session.run(capabilities.configuration())
+                view.session.run(configuration)
             }
         case .notDetermined:
             guard !permissionPending else { return }
@@ -127,6 +138,7 @@ final class ScanController: ObservableObject {
     func reset() {
         guard capabilities.supported else { return }
         stopPractice()
+        debugRenderer.clear()
         view?.session.pause()
         view?.session.delegate = nil
         worker = nil
@@ -152,17 +164,25 @@ final class ScanController: ObservableObject {
     private func begin(in view: ARView, restoring map: ARWorldMap? = nil) {
         view.session.pause()
         view.session.delegate = nil
+        debugRenderer.disconnect()
+        debugRenderer.connect(view)
+        lastDebugRequest = -.infinity
+        debugRequestRevision = nil
         clearMeasurements(radius: snapshot.arenaRadius)
+        let configuration = capabilities.configuration(profile: preferences.graphicsProfile)
+        configuration.initialWorldMap = map
+        captureFPS = configuration.videoFormat.framesPerSecond
+        snapshot.captureFPS = captureFPS
+        snapshot.preferredFPS = DevicePerformance.tuning(for: preferences.graphicsProfile).preferredFPS
+        snapshot.profile = preferences.graphicsProfile.label
         if map != nil { snapshot.suspend("Rilocalizzazione", "Inquadra l’ambiente salvato.") }
-        let delegate = ScanSessionDelegate(initial: snapshot, restoring: map != nil) { [weak self] id, status in
+        let delegate = ScanSessionDelegate(initial: snapshot, restoring: map != nil, profile: preferences.graphicsProfile) { [weak self] id, status in
             self?.receive(id: id, status: status)
         }
         worker = delegate
         configureWorker()
         view.session.delegateQueue = delegate.queue
         view.session.delegate = delegate
-        let configuration = capabilities.configuration()
-        configuration.initialWorldMap = map
         updateDisplay()
         view.session.run(configuration, options: [.resetTracking, .removeExistingAnchors, .resetSceneReconstruction])
     }
@@ -179,27 +199,75 @@ final class ScanController: ObservableObject {
         let changed = status.tracking != snapshot.tracking
         var next = status
         next.hasSavedEnvironment = snapshot.hasSavedEnvironment
+        next.captureFPS = captureFPS
         snapshot = next
         if next.safety.requiresPause(matchActive: practice.active, alreadyPaused: practice.paused) {
             practiceSession.pauseForUnsafeTracking()
         }
-        if changed || next.errorMessage != nil { updateDisplay() }
+        updateDisplay()
         if next.errorMessage != nil { view?.session.pause() }
+        if !next.isTrackingNormal { debugRenderer.clear() }
         let now = ProcessInfo.processInfo.systemUptime
         if changed || now - lastLog >= 1 {
             lastLog = now
             if history.count >= 120 { history.removeFirst() }
             history.append(next)
         }
+        if adaptCaptureIfNeeded() { return }
+        refreshDebugGeometry(at: now)
+    }
+
+    /// Downgrade capture on a thermal/power limit without changing world coordinates.
+    /// Recovery is treated as a normal tracking pause. A later fresh session may upgrade again.
+    private func adaptCaptureIfNeeded() -> Bool {
+        let tuning = DevicePerformance.tuning(for: preferences.graphicsProfile)
+        guard let view, snapshot.isTrackingNormal, snapshot.errorMessage == nil,
+              captureFPS > tuning.preferredFPS else { return false }
+        let configuration = capabilities.configuration(profile: preferences.graphicsProfile)
+        let lowerFPS = configuration.videoFormat.framesPerSecond
+        guard lowerFPS < captureFPS else { return false }
+        practiceSession.pauseForUnsafeTracking()
+        captureFPS = lowerFPS
+        snapshot.captureFPS = lowerFPS
+        snapshot.suspend("Rilocalizzazione", "Qualità adattata alla temperatura o al risparmio energetico.")
+        debugRenderer.clear()
+        configureWorker(resuming: true)
+        updateDisplay()
+        view.session.run(configuration)
+        return true
+    }
+
+    private func refreshDebugGeometry(at now: Double) {
+        let options = preferences.debugOptions
+        guard options.showsEnvironmentGeometry, snapshot.isTrackingNormal else {
+            debugRenderer.clearEnvironment(); return
+        }
+        let tuning = DevicePerformance.tuning(for: preferences.graphicsProfile)
+        guard debugRequestRevision == nil, now - lastDebugRequest >= tuning.debugInterval,
+              let worker, let transform = view?.session.currentFrame?.camera.transform else { return }
+        lastDebugRequest = now
+        let id = revision
+        debugRequestRevision = id
+        let p = transform.columns.3
+        let center = SIMD3(p.x, p.y, p.z)
+        Task { [weak self] in
+            let data = await worker.debugGeometry(options: options, around: center)
+            guard let self, self.debugRequestRevision == id else { return }
+            self.debugRequestRevision = nil
+            guard self.revision == id, self.snapshot.isTrackingNormal, !self.paused else { return }
+            self.debugRenderer.renderEnvironment(data, options: self.preferences.debugOptions)
+        }
     }
 
     private func updateDisplay() {
         guard let view else { return }
-        if showMesh && snapshot.isTrackingNormal && !practice.active {
+        if snapshot.isTrackingNormal && (practice.active ? preferences.debugOptions.mesh : showMesh) {
             view.debugOptions.insert(.showSceneUnderstanding)
         } else {
             view.debugOptions.remove(.showSceneUnderstanding)
         }
+        if snapshot.isTrackingNormal && preferences.debugOptions.colliders { view.debugOptions.insert(.showPhysics) }
+        else { view.debugOptions.remove(.showPhysics) }
         for marker in markers { marker.isEnabled = snapshot.isTrackingNormal }
     }
 
@@ -283,7 +351,7 @@ final class ScanController: ObservableObject {
     func startPractice(config: MatchConfiguration = MatchConfiguration()) {
         guard snapshot.safety.allowsPlay, !paused, !practice.active,
               let view, let worker else { return }
-        practiceSession.start(configuration: config, view: view, worker: worker)
+        practiceSession.start(configuration: config, view: view, worker: worker, debugRenderer: debugRenderer)
     }
 
     func stopPractice() {
@@ -312,14 +380,17 @@ final class ScanController: ObservableObject {
 
     func exportDiagnostics() throws -> URL {
         struct Log: Encodable {
-            let version = 1
+            let version = 2
             let meshEnabled: Bool
+            let debugOptions: GameDebugOptions
             let current: ScanSnapshot
             let history: [ScanSnapshot]
+            let game: GameDiagnosticReport?
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let report = Log(meshEnabled: showMesh, current: snapshot, history: history)
+        let report = Log(meshEnabled: showMesh, debugOptions: preferences.debugOptions, current: snapshot,
+                         history: history, game: practiceSession.diagnosticReport())
         let url = FileManager.default.temporaryDirectory.appending(path: "VECTOR-AR-diagnostica.json")
         try encoder.encode(report).write(to: url, options: [.atomic, .completeFileProtection])
         return url

@@ -2,6 +2,11 @@ name: Compila VECTOR AR unsigned
 
 on:
   workflow_dispatch:
+    inputs:
+      run_ui_tests:
+        description: Verifica facoltativa della navigazione UI su iPhone simulato
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +22,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
+      RUN_SIMULATOR_TESTS: ${{ inputs.run_ui_tests }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6

@@ -12,6 +12,7 @@ final class GameAudio {
     private var ambient: AVAudioPlayerNode?
     private var voices: [AVAudioPlayerNode] = []
     private var nextVoice = 0
+    private var sessionActive = false
     private var listener = SIMD3<Float>.zero
     private var forward = SIMD3<Float>(0, 0, -1)
 
@@ -26,6 +27,7 @@ final class GameAudio {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             try session.setActive(true)
+            sessionActive = true
             let newEngine = AVAudioEngine()
             let newEnvironment = AVAudioEnvironmentNode()
             newEngine.attach(newEnvironment)
@@ -81,7 +83,7 @@ final class GameAudio {
         let source = preferences.spatialAudioEnabled ? position ?? centered : centered
         node.stop()
         node.position = AVAudio3DPoint(x: source.x, y: source.y, z: source.z)
-        node.renderingAlgorithm = preferences.spatialAudioEnabled ? .auto : .equalPowerPanning
+        node.renderingAlgorithm = preferences.spatialAudioEnabled && DevicePerformance.tuning(for: preferences.graphicsProfile).preferredFPS == 60 ? .auto : .equalPowerPanning
         node.volume = Float(preferences.effectsVolume)
         node.scheduleBuffer(buffer)
         node.play()
@@ -101,7 +103,10 @@ final class GameAudio {
         ambient = nil
         environment = nil
         engine = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if sessionActive {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            sessionActive = false
+        }
     }
 
     private func makeBuffer(_ cue: SoundCue) -> AVAudioPCMBuffer? {
