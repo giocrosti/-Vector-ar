@@ -55,3 +55,6 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 - Il gameplay AR usa entrambi gli orientamenti orizzontali. La posizione renderizzata dei droni è autorevole per il tiro; il movimento interpola esclusivamente due segmenti consecutivi verificati. La verifica geometrica e il rendering sono indipendenti.
 - Il fuoco nemico è annunciato, ha direzione fissa e velocità finita. Il danno viene applicato soltanto a un'intersezione continua col giocatore, dopo verifica della traiettoria nella mesh e nei voxel osservati.
 - L'arena può misurare fino a 20 × 20 m in orizzontale. L'ampliamento conserva la griglia rilevata e lascia sconosciuti i voxel nuovi; gli spazi collegati devono essere scansionati.
+
+- L'avvio rapido usa il tracking locale ARKit con LiDAR continuo. Per entrare in gioco bastano tracking normale, profondità recente, geometria aggiornata, evidenza di spazio libero e posizione entro i limiti. Ogni spawn, percorso e colpo conserva le verifiche volumetriche previste. La preparazione manuale mantiene i criteri di copertura completi.
+- La navigazione può estendere la rotta a partire dall'ultimo waypoint ancora valido. La velocità di uscita dipende dall'angolo di virata. La mira ingrandisce la vista attorno al raggio centrale. Il lancio nemico produce audio e il danno confermato produce il doppio impulso aptico.

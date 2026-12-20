@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — partita immediata
+
+- Gioca apre Sopravvivenza. Le altre modalità hanno un avvio rapido e una preparazione facoltativa.
+- Rilevamento LiDAR continuo con convalida locale di spawn, percorsi e colpi. Pianificazione anticipata delle virate e variazioni di quota.
+- Mira a pressione con zoom centrato, arma in prospettiva, vita e colpi laterali, avviso di attacco e feedback aptico distinto al danno.
+
 ## 0.8.0 — feedback gameplay su iPhone
 
 - Scansione e partita in orizzontale, comandi grandi e specchiabili, munizioni, animazioni di sparo e ricarica.
