@@ -53,6 +53,7 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 - Ambito aggiornato dall'utente: completare le milestone single player, 5 e 7 incluse, e rinviare la Milestone 6 multiplayer fino a una richiesta esplicita successiva.
 
 - Il gameplay in orizzontale usa SceneEvents.Update con accumulatore a 60 Hz. WorldQueries esegue raycast e convex cast sincroni in RealityKit.
+- Il direttore coordina la carica e le raffiche per tipo. Una capsula mobile rappresenta il giocatore, centrata 10 cm dietro la camera.
 - I proiettili avanzano a passo fisso fino al primo impatto sul giocatore o su una superficie reale.
 - L'arena può misurare fino a 20 × 20 m in orizzontale. L'ampliamento conserva la griglia rilevata e lascia sconosciuti i voxel nuovi; gli spazi collegati devono essere scansionati.
 

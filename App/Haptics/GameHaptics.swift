@@ -17,7 +17,7 @@ final class GameHaptics {
         case .enemy: profile = (1, 0.18, true)
         case .blocked: profile = (0.35, 0.3, false)
         case .bonus, .reload: profile = (0.4, 0.65, true)
-        case .ambient: return
+        case .charging, .whistle, .shield, .heartbeat, .ambient: return
         }
         do {
             guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {

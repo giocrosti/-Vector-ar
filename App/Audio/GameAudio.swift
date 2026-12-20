@@ -32,7 +32,7 @@ final class GameAudio {
             let newEnvironment = AVAudioEnvironmentNode()
             newEngine.attach(newEnvironment)
             newEngine.connect(newEnvironment, to: newEngine.mainMixerNode, format: nil)
-            let nodes = (0..<6).map { _ in AVAudioPlayerNode() }
+            let nodes = (0..<14).map { _ in AVAudioPlayerNode() }
             for node in nodes {
                 newEngine.attach(node)
                 newEngine.connect(node, to: newEnvironment, format: format)

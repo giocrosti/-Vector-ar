@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione gameplay · fase 4 — Fuoco nemico
+
+Direttore degli attacchi, preavviso sonoro, mira predittiva, capsula del giocatore e danni direzionali.
+
 ## Revisione gameplay · fase 3 — Volo e manovre
 
 Sterzata continua, ingresso con portale, slot tattici e manovre distinte. Fase 2 verificata con 82 test Core e 7 Python.

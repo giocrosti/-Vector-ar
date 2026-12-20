@@ -7,8 +7,6 @@ struct PracticeHUD: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var pressing = false
     @State private var aiming = false
-    @State private var damageBorder = false
-    @State private var damageTask: Task<Void, Never>?
 
     private var match: PracticeSnapshot { controller.practice }
 
@@ -53,24 +51,15 @@ struct PracticeHUD: View {
         .padding(12)
         .foregroundStyle(.white)
         .overlay {
-            if damageBorder {
-                RoundedRectangle(cornerRadius: 16).stroke(Color.red.opacity(0.65), lineWidth: 3)
+            if !match.finished && !match.paused {
+                DamageIndicator(match: match, reduced: preferences.reduceEffects || systemReduceMotion)
                     .ignoresSafeArea().allowsHitTesting(false)
             }
         }
         .onChange(of: aiming) { _, value in controller.aiming = value }
         .onChange(of: match.paused) { _, paused in if paused { stopFiring(); aiming = false } }
         .onChange(of: match.finished) { _, finished in if finished { stopFiring(); aiming = false } }
-        .onChange(of: match.playerEnergy) { previous, current in
-            guard current < previous, !preferences.reduceEffects, !systemReduceMotion else { return }
-            damageTask?.cancel()
-            damageBorder = true
-            damageTask = Task {
-                try? await Task.sleep(for: .milliseconds(200))
-                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.18)) { damageBorder = false } }
-            }
-        }
-        .onDisappear { stopFiring(); aiming = false; controller.aiming = false; damageTask?.cancel() }
+        .onDisappear { stopFiring(); aiming = false; controller.aiming = false }
     }
 
     private var header: some View {
@@ -226,5 +215,35 @@ struct PracticeHUD: View {
     private func timeLabel(_ time: Double) -> String {
         let seconds = Int(max(0, time))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+private struct DamageIndicator: View {
+    let match: PracticeSnapshot
+    let reduced: Bool
+
+    var body: some View {
+        let critical = match.playerEnergy < 30
+        let pulse = reduced ? 0.2 : 0.22 + 0.12 * sin(Double(match.elapsed) * 7.5)
+        let alpha = max(critical ? pulse : 0, match.damageIntensity)
+        if alpha > 0 {
+            GeometryReader { geo in
+                let size = geo.size
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                EllipticalGradient(colors: [.clear, .red.opacity(alpha)], center: .center,
+                                   startRadiusFraction: 0.29, endRadiusFraction: 0.56)
+                if match.damageIntensity > 0 {
+                    Path { path in
+                        for step in -12...12 {
+                            let angle = match.damageBearing + Double(step) * 0.027
+                            let point = CGPoint(x: center.x + size.width * 0.47 * CGFloat(sin(angle)),
+                                                y: center.y - size.height * 0.46 * CGFloat(cos(angle)))
+                            if step == -12 { path.move(to: point) } else { path.addLine(to: point) }
+                        }
+                    }.stroke(.red, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .shadow(color: .red, radius: 5)
+                }
+            }
+        }
     }
 }

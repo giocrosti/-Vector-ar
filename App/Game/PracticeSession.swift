@@ -17,6 +17,8 @@ struct PracticeSnapshot: Equatable {
     var hits = 0
     var kills = 0
     var playerEnergy = 100
+    var damageIntensity = 0.0
+    var damageBearing = 0.0
     var droneEnergy = 100
     var droneState = "Generazione"
     var wave = 1
@@ -67,6 +69,12 @@ final class PracticeSession {
     private let arrival = DroneArrival()
     private var aimedID: Int?
     private var stepIndex = 0
+    private var director = AttackDirector()
+    private var cameraVelocity = SIMD3<Float>.zero
+    private var heartbeatAt = 0.0
+    private var previousCapsule: SIMD3<Float>?
+    private var impactTime = -Double.infinity
+    private var impactStrength = 0.0
     var aiming = false
     private var markerUntil = 0.0
     private let preferences = GamePreferences.shared
@@ -120,6 +128,9 @@ final class PracticeSession {
         rig.connect(view, weapon: configuration.weapon)
         aimedID = nil
         stepIndex = 0
+        director.reset()
+        impactTime = -.infinity
+        heartbeatAt = 0
         markerUntil = 0
         aiming = false
         audio.start()
@@ -135,6 +146,8 @@ final class PracticeSession {
         blockedInput = false
         clock = SimulationClock()
         previousPlayerPosition = nil
+        previousCapsule = nil
+        cameraVelocity = .zero
         nextProjectileID = 0
         publish()
         subscription = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
@@ -183,6 +196,8 @@ final class PracticeSession {
             clock = SimulationClock()
             blockedInput = false
             previousPlayerPosition = nil
+            previousCapsule = nil
+            cameraVelocity = .zero
             audio.start()
             publish()
         }
@@ -198,6 +213,8 @@ final class PracticeSession {
         epoch += 1
         cancelInput()
         previousPlayerPosition = nil
+        previousCapsule = nil
+        cameraVelocity = .zero
         effects.clear()
         debugRenderer?.clearGame()
         clearanceInFlight = false
@@ -362,6 +379,8 @@ final class PracticeSession {
                 suspend(message: "Tracking perso")
             }
             previousPlayerPosition = nil
+            previousCapsule = nil
+            cameraVelocity = .zero
             return
         }
         let transform = view.cameraTransform.matrix
@@ -387,10 +406,26 @@ final class PracticeSession {
             if rules.configuration.weapon == .flux && fireHeld && rules.canFire { submitShot() }
             if accessibilityCharge && rules.canFire { accessibilityCharge = false; submitShot() }
             spawn(camera: to, forward: forward, view: view, world: world)
+            cameraVelocity += ((to - from) / dt - cameraVelocity) * 0.16
+            var inputs: [EnemyAttackInput] = []
             for drone in drones.values {
-                simulate(drone, camera: to, dt: dt, world: world)
+                let clear = world.clear(drone.position, to)
+                simulate(drone, camera: to, dt: dt, world: world, line: clear)
+                if !rules.attacksDisabled, let logical = rules.drone(id: drone.id) {
+                    inputs.append(EnemyAttackInput(id: drone.id, kind: drone.kind, position: drone.position,
+                        radius: drone.radius, damage: logical.attackDamage, lineOfSight: clear,
+                        visible: drone.visible, blinked: drone.justBlinked))
+                } else { drone.clearAttack() }
+                drone.justBlinked = false
             }
-            advanceProjectiles(delta: dt, previous: from, camera: to, world: world)
+            updateAttacks(inputs: inputs, dt: dt, player: to, view: view)
+            let capsule = to - forward * 0.10
+            advanceProjectiles(delta: dt, previous: previousCapsule ?? capsule, camera: capsule, world: world)
+            previousCapsule = capsule
+            if rules.playerHealth < 30 && !rules.isFinished && simulationTime >= heartbeatAt {
+                heartbeatAt = simulationTime + 0.84
+                audio.play(.heartbeat)
+            }
             if rules.isFinished { return }
         }
         previousPlayerPosition = camera
@@ -454,24 +489,13 @@ final class PracticeSession {
         }
     }
 
-    private func simulate(_ drone: ActiveDrone, camera: SIMD3<Float>, dt: Float, world: any WorldQueries) {
+    private func simulate(_ drone: ActiveDrone, camera: SIMD3<Float>, dt: Float, world: any WorldQueries, line: Bool) {
         guard let logical = rules.drone(id: drone.id) else { return }
         let distance = simd_distance(camera, drone.position)
-        let line = world.clear(drone.position, camera)
         let wasHit = drone.autonomy.hitPending
-        let (decision, _) = drone.autonomy.update(now: simulationTime, distance: distance, lineOfSight: line)
+        _ = drone.autonomy.update(now: simulationTime, distance: distance, lineOfSight: line)
         drone.updateVisibility(camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id))
         DroneVisual.setShield(drone.model, active: logical.shield > 0)
-        if rules.attacksDisabled || !drone.visible {
-            drone.clearAttack()
-        } else if let deadline = drone.attackDeadline {
-            if simulationTime >= deadline {
-                drone.clearAttack()
-                if line { launchProjectile(from: drone, toward: camera, damage: logical.attackDamage) }
-            }
-        } else if decision.wantsFire && line && drones.values.filter({ $0.attackDeadline != nil }).count < settings.maxSimultaneousAttackers {
-            drone.beginAttack(at: simulationTime, duration: 0.6)
-        }
         guard rules.speedMultiplier > 0 else { return }
         let occupied = Set(drones.values.filter { $0 !== drone }.compactMap { $0.steering.slot })
         if stepIndex % 15 == drone.id % 15 || drone.steering.goal == nil {
@@ -552,24 +576,27 @@ final class PracticeSession {
         return force
     }
 
-    private func launchProjectile(from drone: ActiveDrone, toward camera: SIMD3<Float>, damage: Float) {
-        guard projectiles.count < 12, let view else { return }
-        let offset = camera - drone.position
-        let distance = simd_length(offset)
-        guard distance > 0.65 else { return }
-        let direction = offset / distance
-        let origin = drone.position + direction * (drone.radius * 0.8)
-        let speed: Float = switch drone.kind {
-        case .scout: 2.0
-        case .sentinel: 2.3
-        case .titan: 1.7
-        case .phantom: 2.6
+    private func updateAttacks(inputs: [EnemyAttackInput], dt: Float, player: SIMD3<Float>, view: ARView) {
+        let events = director.update(deltaTime: dt, playerPosition: player, playerVelocity: cameraVelocity,
+            drones: inputs, difficulty: rules.configuration.difficulty, tuning: settings)
+        for event in events {
+            switch event {
+            case let .chargeStarted(id, duration):
+                guard let drone = drones[id] else { continue }
+                drone.beginAttack(at: simulationTime, duration: Double(duration))
+                audio.play(.charging, at: drone.position)
+            case let .chargeEnded(id):
+                drones[id]?.clearAttack()
+            case let .projectile(intent):
+                nextProjectileID += 1
+                guard let drone = drones[intent.droneID],
+                      let projectile = EnemyProjectile(id: nextProjectileID, origin: intent.origin,
+                        direction: intent.direction, speed: intent.speed, maxDistance: intent.maxDistance,
+                        damage: intent.damage, view: view, kind: drone.kind, radius: intent.radius) else { continue }
+                projectiles[projectile.id] = projectile
+                audio.play(.enemy, at: intent.origin)
+            }
         }
-        nextProjectileID += 1
-        guard let projectile = EnemyProjectile(id: nextProjectileID, origin: origin, direction: direction,
-            speed: speed * settings.enemyProjectileSpeedMultiplier, maxDistance: min(5, distance + 0.8), damage: damage, view: view) else { return }
-        projectiles[projectile.id] = projectile
-        audio.play(.enemy, at: origin)
     }
 
     private func advanceProjectiles(delta: Float, previous: SIMD3<Float>, camera: SIMD3<Float>, world: any WorldQueries) {
@@ -577,12 +604,20 @@ final class PracticeSession {
         for projectile in Array(projectiles.values) {
             let start = projectile.position
             let result = projectile.step(deltaTime: delta, playerFrom: previous, playerTo: camera, world: world)
+            if let pass = projectile.takeNearMiss() { audio.play(.whistle, at: pass) }
             switch result {
             case .flying:
                 continue
             case .hit:
+                let initial = rules.playerHealth
                 if rules.applyProjectileDamage(projectile.damage) {
-                    audio.play(.hit, at: projectile.position)
+                    impactTime = simulationTime
+                    impactStrength = min(0.9, 0.26 + Double(initial - rules.playerHealth) * 0.035)
+                    if let view {
+                        let local = view.cameraTransform.matrix.inverse * SIMD4<Float>(projectile.origin, 1)
+                        state.damageBearing = Double(atan2(local.x, -local.z))
+                    }
+                    audio.play(.shield, at: projectile.position)
                     haptics.play(.enemy)
                     state.message = "Colpito! Schiva i proiettili in arrivo."
                     noteDebugShot(DebugShotData(start: start, end: projectile.position, result: .hit, hasImpact: true))
@@ -698,6 +733,7 @@ final class PracticeSession {
 
     private func publish() {
         let stats = rules.stats
+        state.damageIntensity = impactStrength * max(0, 1 - (simulationTime - impactTime) / 0.55)
         state.hitMarker = simulationTime < markerUntil
         state.boundaryWarning = warned
         state.finished = rules.isFinished

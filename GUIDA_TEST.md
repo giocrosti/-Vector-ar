@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 4 — Fuoco nemico
+
+In Sopravvivenza dalla seconda ondata, a Normale confronta due prove da 30 s contro tre droni, da fermo e con spostamenti prudenti. Obiettivo 40–60% di vita persa da fermo e meno della metà in movimento. Verifica preavviso, schivate, suoni e vita critica.
+
 ## Revisione gameplay · fase 3 — Volo e manovre
 
 Osserva tre minuti in Sopravvivenza e conta i quadranti occupati. Controlla che i droni evitino le pareti e che solo Phantom salti con una scia. In ambienti piccoli si usano distanze di ingresso ridotte.

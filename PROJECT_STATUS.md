@@ -2,6 +2,9 @@
 
 ## Revisione gameplay
 
+- Fase 4 · Fuoco nemico. Direttore degli attacchi, preavviso sonoro, mira predittiva, capsula del giocatore e danni direzionali. Prova fisica in GUIDA_TEST.md.
+
+- [CI fase 3](https://github.com/giocrosti/-Vector-ar/actions/runs/50672063211) superata con 84 test Core e 7 Python.
 - Fase 3 · Volo e manovre. Sterzata continua, ingresso con portale, slot tattici e manovre distinte. Fase 2 verificata con 82 test Core e 7 Python. Prova fisica in GUIDA_TEST.md.
 
 - Fase 2 · Armi e mira. Mira assistita regolabile, traccianti dalla bocca dell’arma, arma 3D e danni multipli per Arc e Nova. Fase 1 verificata con 77 test Core e 7 Python. Prova fisica in GUIDA_TEST.md.

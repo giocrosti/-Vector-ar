@@ -1,7 +1,7 @@
 import Foundation
 
 public enum SoundCue: String, CaseIterable, Sendable {
-    case pulse, flux, nova, arc, hit, blocked, destroyed, enemy, bonus, reload, ambient
+    case pulse, flux, nova, arc, hit, blocked, destroyed, enemy, bonus, reload, ambient, charging, whistle, shield, heartbeat
 
     public static func weapon(_ kind: WeaponKind) -> SoundCue {
         switch kind {
@@ -37,6 +37,10 @@ public enum SoundDesign {
         case .enemy: profile = (0.28, 500, 140, 0.22, 3, 0.55)
         case .bonus: profile = (0.35, 430, 1050, 0.02, 2, 0.40)
         case .reload: profile = (0.30, 190, 480, 0.12, 2.5, 0.36)
+        case .charging: profile = (0.60, 220, 1300, 0.03, -0.75, 0.21)
+        case .whistle: profile = (0.25, 2100, 370, 0.38, 2, 0.46)
+        case .shield: profile = (0.37, 245, 42, 0.46, 3.2, 0.86)
+        case .heartbeat: profile = (0.21, 94, 41, 0.03, 5, 0.65)
         case .ambient: return []
         }
         let count = max(2, Int(profile.duration * Double(sampleRate)))
