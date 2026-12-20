@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione gameplay · fase 3 — Volo e manovre
+
+Sterzata continua, ingresso con portale, slot tattici e manovre distinte. Fase 2 verificata con 82 test Core e 7 Python.
+
 ## Revisione gameplay · fase 2 — Armi e mira
 
 Mira assistita regolabile, traccianti dalla bocca dell’arma, arma 3D e danni multipli per Arc e Nova. Fase 1 verificata con 77 test Core e 7 Python.

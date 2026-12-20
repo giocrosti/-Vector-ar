@@ -2,6 +2,8 @@
 
 ## Revisione gameplay
 
+- Fase 3 · Volo e manovre. Sterzata continua, ingresso con portale, slot tattici e manovre distinte. Fase 2 verificata con 82 test Core e 7 Python. Prova fisica in GUIDA_TEST.md.
+
 - Fase 2 · Armi e mira. Mira assistita regolabile, traccianti dalla bocca dell’arma, arma 3D e danni multipli per Arc e Nova. Fase 1 verificata con 77 test Core e 7 Python. Prova fisica in GUIDA_TEST.md.
 
 - Fase 1 · Simulazione e collisioni. Simulazione a 60 Hz, collisioni sincrone su mesh e pausa senza rimozione dei droni. Fase 0 verificata con 74 test Core e 7 Python. Prova fisica in GUIDA_TEST.md.

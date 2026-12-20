@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 3 — Volo e manovre
+
+Osserva tre minuti in Sopravvivenza e conta i quadranti occupati. Controlla che i droni evitino le pareti e che solo Phantom salti con una scia. In ambienti piccoli si usano distanze di ingresso ridotte.
+
 ## Revisione gameplay · fase 2 — Armi e mira
 
 In Allenamento a 3 m registra 100 tiri centrati e punta ad almeno 95 impatti. Verifica cadenza Flux, vampa entro un frame, cono nullo, ADS, tap destro, rosa di Arc e area Nova.

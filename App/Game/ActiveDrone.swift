@@ -14,10 +14,12 @@ final class ActiveDrone {
     static let targetGroup = CollisionGroup(rawValue: 1 << 20)
     private let hitFlash: ModelEntity
     private var flashRemaining: Float = 0
-    private var track: DroneMotionTrack
-    var position: SIMD3<Float> { track.position }
-    var motionEnd: SIMD3<Float> { track.endPosition }
-    var canQueueMotion: Bool { track.canQueue && track.pendingDuration < 0.18 }
+    var steering: DroneSteering
+    var position: SIMD3<Float> { steering.position }
+    var avoidance = SIMD3<Float>.zero
+    var floor: Float?
+    var justBlinked = false
+    var wasStopped = false
     var autonomy = DroneAutonomy()
     var isPlanning = false
     var visible = true
@@ -29,7 +31,7 @@ final class ActiveDrone {
         id = logical.id
         kind = logical.kind
         radius = logical.radius
-        track = DroneMotionTrack(position: position)
+        steering = DroneSteering(kind: logical.kind, id: logical.id, position: position)
         anchor = AnchorEntity(world: SIMD3<Float>.zero)
         model = DroneVisual.make(logical.kind)
         hitFlash = ModelEntity(mesh: .generateSphere(radius: radius * 0.88), materials: [UnlitMaterial(color: .white)])
@@ -54,12 +56,6 @@ final class ActiveDrone {
 
     func remove() { anchor.removeFromParent() }
 
-    func queueMotion(to position: SIMD3<Float>, duration: Float) -> Bool {
-        track.enqueue(to: position, duration: duration)
-    }
-
-    func stopMotion() { track.stop() }
-
     func beginAttack(at now: Double, duration: Double) {
         guard attackDeadline == nil else { return }
         warningStart = now
@@ -77,8 +73,7 @@ final class ActiveDrone {
             flashRemaining -= deltaTime
             if flashRemaining <= 0 { hitFlash.isEnabled = false }
         }
-        let previous = position
-        _ = track.advance(deltaTime: deltaTime)
+        let previous = position - steering.velocity * deltaTime
         orient(toward: camera, previous: previous, deltaTime: deltaTime)
         DroneVisual.animate(model, elapsed: elapsed, reduceEffects: reduced || !detailed)
         if let deadline = attackDeadline {
@@ -104,7 +99,7 @@ final class ActiveDrone {
         let axis = simd_normalize(facing)
         let yaw = atan2(-axis.x, -axis.z)
         let sideways = SIMD3<Float>(-axis.z, 0, axis.x)
-        let roll = max(-0.38, min(0.38, -simd_dot(horizontalTravel, sideways) * 0.34))
+        let roll = max(-0.38, min(0.38, -simd_dot(steering.acceleration, sideways) * 0.065))
         let pitch = max(-0.26, min(0.26, -simd_dot(horizontalTravel, axis) * 0.22 + velocity.y * 0.10))
         let desired = simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)) *
             simd_quatf(angle: pitch, axis: SIMD3(1, 0, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1))
