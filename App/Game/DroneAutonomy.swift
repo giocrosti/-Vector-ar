@@ -15,10 +15,9 @@ struct DroneAutonomy {
 
     var state: DroneState { brain.state }
 
-    mutating func receiveHit() -> Bool {
-        health = max(0, health - 0.55)
-        hitPending = true
-        return health > 0
+    mutating func updateHealth(_ fraction: Float, wasHit: Bool = false) {
+        health = min(1, max(0, fraction))
+        hitPending = hitPending || wasHit
     }
 
     mutating func update(now: Double, distance: Float, lineOfSight: Bool) -> (DroneDecision, Float) {

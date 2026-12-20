@@ -304,7 +304,8 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         meshes.values.map(\.collider) + barrierColliders
     }
 
-    func findTarget(camera: SIMD3<Float>, forward: SIMD3<Float>, radius: Float, margin: Float) async -> SIMD3<Float>? {
+    func findTarget(camera: SIMD3<Float>, forward: SIMD3<Float>, radius: Float, margin: Float,
+                    otherDrones: [DroneObstacle] = []) async -> SIMD3<Float>? {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
                 guard canEvaluateArena else { continuation.resume(returning: nil); return }
@@ -314,12 +315,13 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
                 let side = SIMD3<Float>(-ahead.z, 0, ahead.x)
                 let colliders = collisionMeshes
                 let distances: [Float] = [1.4, 1.8, 2.2, 1.1]
-                let offsets: [Float] = [0, -0.3, 0.3, -0.6, 0.6]
-                let heights: [Float] = [0, -0.2, 0.2]
+                let offsets: [Float] = [0, -0.3, 0.3, -0.6, 0.6, -0.9, 0.9]
+                let heights: [Float] = [0, -0.2, 0.2, 0.4, -0.4]
                 for distance in distances {
                     for offset in offsets {
                         for height in heights {
                             let point = camera + ahead * distance + side * offset + SIMD3(0, height, 0)
+                            guard otherDrones.allSatisfy({ simd_distance(point, $0.center) > radius + margin + $0.radius }) else { continue }
                             guard ArenaCollision.canMove(from: point, to: point, radius: radius, margin: margin, meshes: colliders, grid: grid) else { continue }
                             let visible = ArenaCollision.shot(origin: camera, direction: point - camera,
                                 targetCenter: point, targetRadius: radius, meshes: colliders, grid: grid, maxDistance: 5)
@@ -345,23 +347,25 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         }
     }
 
-    func evaluateShot(origin: SIMD3<Float>, direction: SIMD3<Float>, center: SIMD3<Float>, radius: Float) async -> ShotResult {
+    func evaluateShot(origin: SIMD3<Float>, direction: SIMD3<Float>, center: SIMD3<Float>, radius: Float, maxDistance: Float = 5) async -> ShotResult {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
                 guard canEvaluateArena else { continuation.resume(returning: .blocked); return }
                 continuation.resume(returning: ArenaCollision.shot(origin: origin, direction: direction,
-                    targetCenter: center, targetRadius: radius, meshes: collisionMeshes, grid: grid, maxDistance: 5))
+                    targetCenter: center, targetRadius: radius, meshes: collisionMeshes, grid: grid, maxDistance: maxDistance))
             }
         }
     }
 
     func planTargetPath(from position: SIMD3<Float>, player: SIMD3<Float>, state: DroneState,
-                        radius: Float, margin: Float) async -> [SIMD3<Float>]? {
+                        radius: Float, margin: Float, otherDrones: [DroneObstacle] = []) async -> [SIMD3<Float>]? {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
                 guard canEvaluateArena else { continuation.resume(returning: nil); return }
                 let observed = grid
-                let colliders = collisionMeshes
+                let colliders = collisionMeshes + otherDrones.map {
+                    CollisionMesh.box(center: $0.center, size: SIMD3(repeating: $0.radius * 2), yaw: 0)
+                }
                 // Path search uses immutable values on its own queue. Every step
                 // is revalidated against live observations before execution.
                 navigationQueue.async {

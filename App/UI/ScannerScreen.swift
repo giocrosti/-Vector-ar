@@ -1,6 +1,8 @@
 import SwiftUI
+import VectorARCore
 
 struct ScannerScreen: View {
+    let configuration: MatchConfiguration
     @StateObject private var controller = ScanController()
     @State private var showControls = false
     @State private var showDiagnostics = false
@@ -51,7 +53,7 @@ struct ScannerScreen: View {
                         .font(.caption.weight(.medium))
                 }
                 if controller.snapshot.isReady && !paused {
-                    Button("Avvia prova", systemImage: "scope") { controller.startPractice() }
+                    Button("Avvia partita", systemImage: "scope") { controller.startPractice(config: configuration) }
                         .buttonStyle(.borderedProminent).tint(.cyan).foregroundStyle(.black)
                 }
             }.padding(16).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)).padding()

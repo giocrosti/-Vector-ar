@@ -15,10 +15,11 @@ struct HomeView: View {
                             Text("Scansiona lo spazio con LiDAR per conoscere l’ambiente prima di giocare.").foregroundStyle(.secondary)
                         }
                         NavigationLink {
-                            ScannerScreen()
+                            SinglePlayerSetup()
                         } label: {
-                            Label("Apri scansione", systemImage: "viewfinder").frame(maxWidth: .infinity).padding(.vertical, 8)
+                            Label("Partita singola", systemImage: "play.fill").frame(maxWidth: .infinity).padding(.vertical, 8)
                         }.buttonStyle(.borderedProminent).tint(.cyan).foregroundStyle(.black)
+                        NavigationLink("Cronologia partite") { MatchHistoryScreen() }
                         Label("Prototipo tecnico · Gioco offline in sviluppo", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
                     }.frame(maxWidth: 480, alignment: .leading).padding(28)
                 }

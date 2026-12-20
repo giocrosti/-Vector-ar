@@ -3,6 +3,7 @@ import AVFoundation
 import Combine
 import RealityKit
 import SwiftUI
+import VectorARCore
 
 struct ScanCameraView: UIViewRepresentable {
     let controller: ScanController
@@ -279,10 +280,10 @@ final class ScanController: ObservableObject {
         snapshot.hasSavedEnvironment = false
     }
 
-    func startPractice() {
+    func startPractice(config: MatchConfiguration = MatchConfiguration()) {
         guard snapshot.safety.allowsPlay, !paused, !practice.active,
               let view, let worker else { return }
-        practiceSession.start(view: view, worker: worker)
+        practiceSession.start(configuration: config, view: view, worker: worker)
     }
 
     func stopPractice() {
@@ -297,6 +298,17 @@ final class ScanController: ObservableObject {
         guard snapshot.safety.allowsPlay else { return }
         practiceSession.fire()
     }
+
+    func beginFire() {
+        guard snapshot.safety.allowsPlay else { return }
+        practiceSession.beginFire()
+    }
+
+    func endFire() { practiceSession.endFire() }
+
+    func reloadWeapon() { practiceSession.reloadWeapon() }
+
+    func activateBonus() { practiceSession.activateBonus() }
 
     func exportDiagnostics() throws -> URL {
         struct Log: Encodable {

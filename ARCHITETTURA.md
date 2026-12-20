@@ -34,6 +34,12 @@
 - `DroneAutonomy` conserva il percorso e lo invalida quando cambia l'obiettivo, la linea visiva o l'esecuzione di un passo non è sicura. Le rotazioni del modello sono interpolate.
 - I colpi del drone al giocatore passano attraverso lo stesso motore di verifica dei colpi del giocatore.
 
+## Milestone 4
+
+- `MatchConfiguration` raccoglie regole di modalità, difficoltà e parametri di droni e blaster. `MatchRules` gestisce durata, punteggi, ondate, boss, energia, scudi, bonus, surriscaldamento e ricarica.
+- `PracticeSession` coordina la partita single player e associa i droni logici a entità `ActiveDrone`. Gli spawn, i percorsi e i colpi usano le query sul motore precedente. La perdita del tracking sospende la partita e preserva la progressione.
+- `MatchHistory` conserva risultati e record sul dispositivo; i risultati sono modelli Codable e non richiedono rete.
+
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.

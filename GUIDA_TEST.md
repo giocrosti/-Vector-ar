@@ -48,3 +48,9 @@ Verifiche automatiche per ricerca A* tridimensionale, percorsi attorno ai muri e
 Su iPhone ripeti la prova con lo Scout autonomo e osserva che cerchi una posizione con visibilità sul giocatore, interrompa l'attacco dietro una copertura reale, si allontani dal giocatore se è troppo vicino e ricalcoli il percorso quando nuove osservazioni bloccano uno spostamento. Controlla la pausa per tracking e confini non sicuri e la riduzione di energia quando il drone colpisce. La prova in questa milestone usa un unico drone attivo; gli scenari con più droni vengono estesi nella Milestone 4.
 
 La resa dell'occlusione visiva, la precisione della geometria LiDAR, i tempi di ricerca e le prestazioni richiedono prove fisiche.
+
+## Milestone 4
+
+I test Core verificano durata e pausa, difficoltà, punteggio e combo, ricarica e surriscaldamento, carica Nova, gittata Arc, bonus, ondate e boss, serializzazione dei risultati e sconfitta.
+
+Su iPhone prova tutte e tre le modalità. Configura bersagli statici e mobili in allenamento, verifica il conto alla rovescia di Time Attack e le ondate progressivamente più impegnative in Sopravvivenza. Prova Pulse e Arc con un tocco, Flux mantenendo premuto Spara e Nova mantenendo premuto fino alla carica completa e rilasciando. Verifica le barre di energia e i bonus ottenuti dopo le eliminazioni, la presenza di più droni separati e la cronologia dopo la conclusione di una partita.

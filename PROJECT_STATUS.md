@@ -1,5 +1,10 @@
 # Stato del progetto
 
+## Milestone 4 — in corso
+
+- Modalità allenamento, sopravvivenza e time attack, difficoltà, equipaggiamento, bonus, statistiche e quattro droni in integrazione. Build e test Swift ancora da eseguire.
+- Ambito aggiornato dall'utente: esclusivamente single player. La Milestone 6 multiplayer è rinviata; si proseguirà con 5 e 7.
+
 ## Milestone 3 — completata (build e test automatici)
 
 - Implementati A* 3D con levigatura verificata, macchina a stati completa del drone, controllo della visibilità, attacchi verificati del drone, traiettorie con accelerazione e separazione.

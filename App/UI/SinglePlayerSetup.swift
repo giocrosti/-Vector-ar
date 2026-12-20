@@ -1,0 +1,37 @@
+﻿import SwiftUI
+import VectorARCore
+
+struct SinglePlayerSetup: View {
+    @State private var config = MatchConfiguration()
+    var body: some View {
+        Form {
+            Section("Partita") {
+                Picker("Modalità", selection: $config.mode) {
+                    ForEach(GameMode.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Picker("Difficoltà", selection: $config.difficulty) {
+                    ForEach(Difficulty.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                if config.mode == .training {
+                    Picker("Bersaglio", selection: $config.trainingTarget) {
+                        ForEach(TrainingTarget.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    Toggle("Senza limite di tempo", isOn: $config.unlimitedTraining)
+                }
+                if config.mode == .timeAttack || (config.mode == .training && !config.unlimitedTraining) {
+                    Picker("Durata", selection: $config.timeLimit) {
+                        ForEach([60, 120, 180], id: \.self) { Text("\($0) secondi").tag($0) }
+                    }
+                }
+            }
+            Section("Equipaggiamento") {
+                Picker("Arma", selection: $config.weapon) {
+                    ForEach(WeaponKind.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            }
+            Section {
+                NavigationLink("Prepara l’arena") { ScannerScreen(configuration: config) }
+            }
+        }.navigationTitle("Partita singola")
+    }
+}
