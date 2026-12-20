@@ -3,7 +3,14 @@ import VectorARCore
 
 struct ScannerScreen: View {
     let configuration: MatchConfiguration
-    @StateObject private var controller = ScanController()
+    @StateObject private var controller: ScanController
+    @Environment(\.dismiss) private var dismiss
+    @State private var enteredMatch = false
+
+    init(configuration: MatchConfiguration, quickPlay: Bool = true) {
+        self.configuration = configuration
+        _controller = StateObject(wrappedValue: ScanController(quickPlay: quickPlay))
+    }
     @State private var showControls = false
     @State private var showDiagnostics = false
     @State private var paused = false
@@ -11,12 +18,12 @@ struct ScannerScreen: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            ScanCameraView(controller: controller).ignoresSafeArea()
+            ScanCameraView(controller: controller)
+                .ignoresSafeArea()
+                .scaleEffect(controller.aiming ? 1.24 : 1)
+                .animation(.easeOut(duration: 0.16), value: controller.aiming)
             if controller.practice.active {
                 if !controller.practice.finished {
-                    WeaponFeedback(match: controller.practice)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .allowsHitTesting(false).accessibilityHidden(true)
                     ReticleView(match: controller.practice)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -25,6 +32,22 @@ struct ScannerScreen: View {
                     if !controller.practice.paused && !controller.practice.finished { controller.setPracticePaused(true) }
                     showDiagnostics = true
                 }
+            } else if controller.snapshot.quickPlay {
+                WeaponFeedback(match: PracticeSnapshot(), aiming: false)
+                    .offset(x: 105, y: 28)
+                    .allowsHitTesting(false)
+                VStack {
+                    HStack {
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark.circle.fill").font(.title)
+                        }.accessibilityLabel("Esci")
+                        Spacer()
+                    }
+                    Spacer()
+                    Text(controller.snapshot.errorMessage ?? (controller.snapshot.isTrackingNormal ? controller.snapshot.instruction : "Avvio tracking AR…"))
+                        .accessibilityIdentifier("quick.status")
+                        .padding(10).background(.black.opacity(0.55), in: Capsule())
+                }.padding().foregroundStyle(.white)
             } else {
             VStack(spacing: 10) {
                 HStack {
@@ -69,9 +92,18 @@ struct ScannerScreen: View {
         }
         .overlay(alignment: .leading) { DebugStatusOverlay(controller: controller).padding(.leading, 8) }
         .navigationTitle("Scansione LiDAR").navigationBarTitleDisplayMode(.inline)
-        .toolbar(controller.practice.active ? .hidden : .visible, for: .navigationBar)
+        .toolbar(controller.practice.active || controller.snapshot.quickPlay ? .hidden : .visible, for: .navigationBar)
         .sheet(isPresented: $showControls) { ScanControls(controller: controller) }
         .sheet(isPresented: $showDiagnostics) { ScanDiagnostics(controller: controller) }
+        .onChange(of: controller.snapshot.isReady, initial: true) { _, ready in
+            if ready && controller.snapshot.quickPlay && !enteredMatch {
+                controller.startPractice(config: configuration)
+                enteredMatch = controller.practice.active
+            }
+        }
+        .onChange(of: controller.practice.active) { _, active in
+            if !active && enteredMatch && controller.snapshot.quickPlay { dismiss() }
+        }
         .onAppear { OrientationPolicy.set(.landscape) }
         .onDisappear { controller.stopPractice(); controller.pause(); OrientationPolicy.set(.allButUpsideDown) }
         .onChange(of: scenePhase) { _, phase in

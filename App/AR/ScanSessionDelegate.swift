@@ -304,6 +304,10 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             status.instruction = "Geometria in aggiornamento. Attendi prima di giocare."
         } else if !hasDepth {
             status.instruction = "Inquadra una superficie opaca entro 5 metri."
+        } else if status.quickPlay {
+            status.isReady = ArenaSafety.localSpaceReady(freshGeometry: status.geometryFresh,
+                recentDepth: hasDepth, freeCells: status.freeCells)
+            status.instruction = status.isReady ? "Rilevamento in tempo reale" : "Inquadra uno spazio libero."
         } else if !surfaces.contains("Pavimento") && !horizontal {
             status.instruction = "Inquadra il pavimento."
         } else if !surfaces.contains("Parete") && !vertical {
@@ -347,8 +351,9 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
                 let ahead = simd_normalize(horizontal)
                 let side = SIMD3<Float>(-ahead.z, 0, ahead.x)
                 let colliders = collisionMeshes
-                let distances: [Float] = [1.4, 1.8, 2.2, 1.1]
-                let offsets: [Float] = [0, -0.3, 0.3, -0.6, 0.6, -0.9, 0.9]
+                let distances: [Float] = [2.2, 1.8, 1.4, 2.8, 1.1]
+                let flank: Float = otherDrones.isEmpty ? -1 : 1
+                let offsets: [Float] = [0.6 * flank, -0.6 * flank, 0.3 * flank, -0.3 * flank, 0, -0.9, 0.9]
                 let heights: [Float] = [0, -0.2, 0.2, 0.4, -0.4]
                 for distance in distances {
                     for offset in offsets {
@@ -504,8 +509,9 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
                         simd_normalize(-axis + side), simd_normalize(-axis - side)]
                     if state == .engage { directions.swapAt(0, 1) }
                     let center = state == .search || state == .reposition ? player : position
-                    let radii: [Float] = state == .search || state == .reposition ? [1.5, 2.2] : [0.7, 1.2]
-                    let verticalOffsets: [Float] = [0, 0.25, -0.25]
+                    let radii: [Float] = state == .search || state == .reposition ? [1.5, 2.2] : [1.1, 0.65, 0.35]
+                    let firstHeight: Float = position.y > player.y ? -0.24 : 0.24
+                    let verticalOffsets: [Float] = [firstHeight, 0, -firstHeight]
                     var attemptedRoutes = 0
                     for range in radii {
                         for direction in directions {

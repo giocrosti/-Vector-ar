@@ -2,6 +2,7 @@ import ARKit
 import VectorARCore
 
 struct ScanSnapshot: Encodable, Sendable {
+    var quickPlay = false
     var tracking = "Avvio"
     var instruction = "Tieni fermo l’iPhone e inquadra l’ambiente."
     var hardwareSupported = false

@@ -73,6 +73,33 @@ final class DroneMotionTests: XCTestCase {
                                                speed: 1, acceleration: 1, radius: 0.2, otherDrones: []), nearby)
     }
 
+    func testContinuesThroughWaypointsAndBrakesForReversals() {
+        let waypoint = P(0.1, 0, 0)
+        let straightAhead = P(1, 0, 0)
+        var straight = DroneMotion()
+        XCTAssertEqual(straight.proposedPosition(from: .zero, towards: waypoint, deltaTime: 1,
+            speed: 1, acceleration: 2, radius: 0.2, otherDrones: [], continuingTowards: straightAhead), waypoint)
+        let next = straight.proposedPosition(from: waypoint, towards: straightAhead, deltaTime: 0.1,
+            speed: 1, acceleration: 2, radius: 0.2, otherDrones: [])
+        XCTAssertEqual(next.x, 0.2, accuracy: 1e-6)
+
+        var turn = DroneMotion()
+        let above = P(0.1, 1, 0)
+        XCTAssertEqual(turn.proposedPosition(from: .zero, towards: waypoint, deltaTime: 1,
+            speed: 1, acceleration: 2, radius: 0.2, otherDrones: [], continuingTowards: above), waypoint)
+        let ascent = turn.proposedPosition(from: waypoint, towards: above, deltaTime: 0.1,
+            speed: 1, acceleration: 2, radius: 0.2, otherDrones: [])
+        XCTAssertGreaterThan(ascent.x, waypoint.x)
+        XCTAssertGreaterThan(ascent.y, waypoint.y)
+
+        var reversal = DroneMotion()
+        XCTAssertEqual(reversal.proposedPosition(from: .zero, towards: waypoint, deltaTime: 1,
+            speed: 1, acceleration: 2, radius: 0.2, otherDrones: [], continuingTowards: .zero), waypoint)
+        let back = reversal.proposedPosition(from: waypoint, towards: .zero, deltaTime: 0.1,
+            speed: 1, acceleration: 2, radius: 0.2, otherDrones: [])
+        XCTAssertEqual(back.x, 0.09, accuracy: 1e-6)
+    }
+
     func test08TwoDronesCannotIntersectEvenWithSimultaneousConvergingMoves() {
         var left = DroneMotion()
         var right = DroneMotion()

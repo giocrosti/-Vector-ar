@@ -38,12 +38,12 @@ struct HomeView: View {
                             }
                             .accessibilityLabel("Anteprima tridimensionale del drone Scout")
 
-                        NavigationLink { SinglePlayerSetup() } label: {
+                        NavigationLink { ScannerScreen(configuration: MatchConfiguration(mode: .survival, weapon: GamePreferences.shared.selectedWeapon)) } label: {
                             HStack {
                                 Image(systemName: "play.fill").font(.title2)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text("Gioca").font(.title3.bold())
-                                    Text("Partita singola").font(.caption)
+                                    Text("Sopravvivenza · Avvio rapido").font(.caption)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right")
@@ -51,6 +51,7 @@ struct HomeView: View {
                         }.buttonStyle(.plain).accessibilityIdentifier("home.play")
 
                         VStack(spacing: 10) {
+                            NavigationLink { SinglePlayerSetup() } label: { menuRow("Personalizza partita", icon: "slider.horizontal.3") }.accessibilityIdentifier("home.setup")
                             NavigationLink { EquipmentScreen() } label: { menuRow("Equipaggiamento", icon: "bolt.horizontal.circle") }.accessibilityIdentifier("home.equipment")
                             NavigationLink { MatchHistoryScreen() } label: { menuRow("Statistiche", icon: "chart.bar.xaxis") }
                             NavigationLink { SettingsScreen() } label: { menuRow("Impostazioni", icon: "slider.horizontal.3") }.accessibilityIdentifier("home.settings")

@@ -31,6 +31,7 @@ struct ScanCameraView: UIViewRepresentable {
 final class ScanController: ObservableObject {
     @Published private(set) var snapshot: ScanSnapshot
     @Published private(set) var practice = PracticeSnapshot()
+    @Published var aiming = false
     @Published var showMesh = true {
         didSet { updateDisplay() }
     }
@@ -55,8 +56,9 @@ final class ScanController: ObservableObject {
         self?.updateDisplay()
     }
 
-    init() {
-        var initial = ScanSnapshot()
+    init(quickPlay: Bool = false) {
+        var initial = ScanSnapshot(quickPlay: quickPlay)
+        if quickPlay { initial.arenaRadius = 10 }
         initial.hardwareSupported = capabilities.supported
         initial.capabilities = capabilities.labels
         initial.hasSavedEnvironment = ScanEnvironment.exists
@@ -153,7 +155,7 @@ final class ScanController: ObservableObject {
     }
 
     private func clearMeasurements(radius: Float) {
-        var initial = ScanSnapshot()
+        var initial = ScanSnapshot(quickPlay: snapshot.quickPlay)
         initial.hardwareSupported = capabilities.supported
         initial.capabilities = capabilities.labels
         initial.hasSavedEnvironment = ScanEnvironment.exists
@@ -261,7 +263,7 @@ final class ScanController: ObservableObject {
 
     private func updateDisplay() {
         guard let view else { return }
-        if snapshot.isTrackingNormal && (practice.active ? preferences.debugOptions.mesh : showMesh) {
+        if snapshot.isTrackingNormal && (practice.active || snapshot.quickPlay ? preferences.debugOptions.mesh : showMesh) {
             view.debugOptions.insert(.showSceneUnderstanding)
         } else {
             view.debugOptions.remove(.showSceneUnderstanding)
@@ -355,6 +357,7 @@ final class ScanController: ObservableObject {
     }
 
     func stopPractice() {
+        aiming = false
         if practice.active { practiceSession.stop() }
     }
 

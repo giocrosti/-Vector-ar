@@ -6,28 +6,57 @@ struct PracticeHUD: View {
     @ObservedObject private var preferences = GamePreferences.shared
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var pressing = false
+    @State private var aiming = false
     @State private var damageBorder = false
     @State private var damageTask: Task<Void, Never>?
 
     private var match: PracticeSnapshot { controller.practice }
 
     var body: some View {
-        VStack(spacing: 10) {
-            header
-            vitals
-            Spacer(minLength: 20)
-            if match.finished { resultPanel }
-            else { bottomControls }
+        ZStack(alignment: .bottom) {
+            GeometryReader { geometry in
+                if let bearing = match.targetBearing, abs(bearing) > 0.48, !match.paused {
+                    Image(systemName: "arrowtriangle.up.fill")
+                        .foregroundStyle(.red).shadow(color: .black, radius: 2)
+                        .rotationEffect(.radians(bearing))
+                        .position(x: geometry.size.width * (0.5 + 0.33 * CGFloat(sin(bearing))),
+                                  y: geometry.size.height * (0.5 - 0.29 * CGFloat(cos(bearing))))
+                        .accessibilityLabel("Direzione del drone")
+                }
+            }.allowsHitTesting(false)
+            GeometryReader { geometry in
+                WeaponFeedback(match: match, aiming: aiming)
+                    .position(x: geometry.size.width / 2 + (aiming ? 0 : geometry.size.width * 0.18),
+                              y: aiming ? geometry.size.height / 2 + 84 : geometry.size.height - 65)
+                    .allowsHitTesting(false)
+            }
+            HStack {
+                verticalVitals
+                Spacer()
+                ammunition
+            }
+            .padding(.horizontal, 4)
+            .frame(maxHeight: .infinity, alignment: .center)
+            .offset(y: -24)
+            .allowsHitTesting(false)
+            VStack(spacing: 10) {
+                header
+                Spacer(minLength: 20)
+                if match.finished { resultPanel }
+                else { bottomControls }
+            }
         }
         .padding(12)
+        .foregroundStyle(.white)
         .overlay {
             if damageBorder {
                 RoundedRectangle(cornerRadius: 16).stroke(Color.red.opacity(0.65), lineWidth: 3)
                     .ignoresSafeArea().allowsHitTesting(false)
             }
         }
-        .onChange(of: match.paused) { _, paused in if paused { stopFiring() } }
-        .onChange(of: match.finished) { _, finished in if finished { stopFiring() } }
+        .onChange(of: aiming) { _, value in controller.aiming = value }
+        .onChange(of: match.paused) { _, paused in if paused { stopFiring(); aiming = false } }
+        .onChange(of: match.finished) { _, finished in if finished { stopFiring(); aiming = false } }
         .onChange(of: match.playerEnergy) { previous, current in
             guard current < previous, !preferences.reduceEffects, !systemReduceMotion else { return }
             damageTask?.cancel()
@@ -37,90 +66,93 @@ struct PracticeHUD: View {
                 if !Task.isCancelled { withAnimation(.easeOut(duration: 0.18)) { damageBorder = false } }
             }
         }
-        .onDisappear { stopFiring(); damageTask?.cancel() }
+        .onDisappear { stopFiring(); aiming = false; controller.aiming = false; damageTask?.cancel() }
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(match.isSurvival ? "ONDATA \(match.wave)" : match.modeName.uppercased())
-                    .font(.caption.monospaced().weight(.semibold)).foregroundStyle(.cyan)
-                Text("\(match.score)").font(.system(.title2, design: .monospaced, weight: .bold))
-                    .contentTransition(.numericText())
-                Text("\(match.kills) eliminati · \(match.activeDrones) attivi").font(.caption2).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
+        HStack {
+            Button { controller.setPracticePaused(!match.paused) } label: {
+                Image(systemName: match.paused ? "play.fill" : "pause.fill").frame(width: 44, height: 44)
+            }.accessibilityLabel(match.paused ? "Riprendi" : "Pausa")
+                .disabled(match.finished || (match.paused && !controller.snapshot.isReady))
+            Spacer()
             VStack(spacing: 4) {
-                if let time = match.remainingTime {
-                    Text(timeLabel(time)).font(.system(.headline, design: .monospaced)).foregroundStyle(time < 10 ? .orange : .white)
-                } else { Text(timeLabel(Double(match.elapsed))).font(.caption.monospacedDigit()) }
-                if let bearing = match.targetBearing, !match.paused {
-                    Image(systemName: "location.north.fill")
-                        .rotationEffect(.radians(bearing)).foregroundStyle(.cyan)
-                        .accessibilityLabel("Direzione del drone più vicino")
+                HStack {
+                    Text(match.isSurvival ? "ONDATA \(match.wave)" : match.modeName.uppercased())
+                    if let time = match.remainingTime { Text(timeLabel(time)) }
+                    Text("\(match.score) PT")
+                    if match.combo > 1 { Text("×\(match.combo)").foregroundStyle(.cyan) }
+                }.font(.caption.monospaced().bold()).padding(7).background(.black.opacity(0.52), in: Capsule())
+                if match.paused {
+                    Text(controller.snapshot.isReady ? "In pausa" : controller.snapshot.instruction)
+                } else if match.attackWarning {
+                    Label(match.incomingShots > 0 ? "IN ARRIVO" : "ATTACCO", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                } else if !match.hasTarget && !match.finished {
+                    Text("Inquadra uno spazio libero")
                 }
-                Label(controller.snapshot.tracking, systemImage: controller.snapshot.isTrackingNormal ? "checkmark.circle" : "exclamationmark.triangle")
-                    .foregroundStyle(controller.snapshot.isTrackingNormal ? .green : .orange).font(.caption2)
+            }.font(.caption.bold()).multilineTextAlignment(.center)
+            Spacer()
+            if match.paused {
+                Button(action: showDiagnostics) { Image(systemName: "waveform.path.ecg").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Diagnostica")
             }
-            Spacer(minLength: 4)
-            HStack(spacing: 9) {
-                Button(action: showDiagnostics) { Image(systemName: "waveform.path.ecg").frame(width: 40, height: 40) }
-                    .buttonStyle(.bordered).accessibilityLabel("Diagnostica")
-                Button { controller.setPracticePaused(!match.paused) } label: {
-                    Image(systemName: match.paused ? "play.fill" : "pause.fill").frame(width: 40, height: 40)
-                }.buttonStyle(.bordered).tint(.cyan)
-                    .accessibilityLabel(match.paused ? "Riprendi" : "Pausa")
-                    .disabled(match.finished || (match.paused && !controller.snapshot.isReady))
-                Button(role: .destructive) { controller.stopPractice() } label: {
-                    Image(systemName: "xmark").frame(width: 36, height: 40)
-                }.buttonStyle(.bordered).accessibilityLabel("Termina partita")
-            }
-        }.padding(11).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var vitals: some View {
-        HStack(spacing: 12) {
-            meter("Energia", value: Float(match.playerEnergy), color: match.playerEnergy < 25 ? .red : .green)
-            meter("Scudo", value: match.shield, color: .cyan)
-            meter(match.weaponName, value: match.weaponEnergy, color: .cyan)
-            meter("Calore", value: match.heat, color: .orange)
-        }.padding(10).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func meter(_ label: String, value: Float, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption2).lineLimit(1)
-            ProgressView(value: Double(min(100, max(0, value))), total: 100).tint(color)
-                .accessibilityLabel(label).accessibilityValue("\(Int(value)) percento")
-        }.frame(maxWidth: .infinity, alignment: .leading)
+            Button { controller.stopPractice() } label: {
+                Image(systemName: "xmark").frame(width: 44, height: 44)
+            }.accessibilityLabel("Termina partita")
+        }.foregroundStyle(.white).shadow(color: .black, radius: 3)
     }
 
     private var bottomControls: some View {
         VStack(spacing: 8) {
-            if !match.message.isEmpty {
-                Text(match.message).font(.caption.weight(.medium)).multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(.black.opacity(0.45), in: Capsule())
-            }
             HStack(alignment: .bottom, spacing: 12) {
                 if preferences.leftHanded { weaponControls }
-                else { abilities }
+                else { aimControls }
                 Spacer(minLength: 10)
-                VStack(spacing: 3) {
-                    Text("\(match.ammo) / \(match.magazineCapacity)").font(.system(.title2, design: .monospaced, weight: .bold)).foregroundStyle(match.needsReload ? .orange : .white)
-                    Text(match.weaponMode.uppercased()).font(.caption2.bold())
-                    if match.attackWarning { Label(match.incomingShots > 0 ? "COLPI IN ARRIVO" : "ATTACCO IMMINENTE", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.caption.bold()) }
-                    if match.needsReload && match.reloadRemaining <= 0 { Text("CARICATORE VUOTO").foregroundStyle(.orange).font(.caption.bold()) }
-                    if match.reloadRemaining > 0 { ProgressView(value: match.reloadProgress).tint(.cyan); Text("Ricarica \(match.reloadRemaining, specifier: "%.1f") s").font(.caption) }
-                    Text("PRECISIONE \(Int(match.accuracy * 100))%").font(.caption2.monospaced().weight(.medium))
-                    if match.combo > 1 { Text("COMBO ×\(match.combo)").font(.caption.weight(.bold)).foregroundStyle(.cyan) }
-                    if match.charging { ProgressView(value: match.chargeProgress).tint(.cyan).accessibilityLabel("Carica Nova") }
-                    if match.overheated { Text("Surriscaldato").font(.caption2).foregroundStyle(.orange) }
-                }.padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
-                Spacer(minLength: 10)
-                if preferences.leftHanded { abilities }
+                if preferences.leftHanded { aimControls }
                 else { weaponControls }
             }
+        }
+    }
+
+    private var verticalVitals: some View {
+        VStack(spacing: 5) {
+            if match.shield > 0 { Text("◆ \(Int(match.shield))").font(.caption2.bold()).foregroundStyle(.cyan) }
+            Text("VITA").font(.caption2.bold())
+            ForEach(0..<10, id: \.self) { index in
+                Rectangle().fill(Double(9 - index) * 10 < Double(match.playerEnergy) ? Color.green : Color.white.opacity(0.15))
+                    .frame(width: 8, height: 7)
+            }
+            Text("\(Int(match.playerEnergy))").font(.caption2.monospacedDigit())
+        }.shadow(color: .black, radius: 3)
+    }
+
+    private var ammunition: some View {
+        VStack(spacing: 5) {
+            Text("\(match.ammo)/\(match.magazineCapacity)").font(.headline.monospacedDigit())
+            if match.reloadRemaining > 0 {
+                ProgressView(value: match.reloadProgress).frame(width: 58).tint(.cyan)
+                Text("RICARICA").font(.caption2.bold())
+            } else if match.overheated {
+                Text("CALORE").foregroundStyle(.orange).font(.caption2.bold())
+            }
+            ForEach(0..<10, id: \.self) { index in
+                Rectangle().fill(Double(9 - index) / 10 < Double(match.ammo) / Double(max(1, match.magazineCapacity)) ? (match.ammo <= max(1, match.magazineCapacity / 4) ? Color.orange : Color.cyan) : Color.white.opacity(0.15))
+                    .frame(width: 8, height: 7)
+            }
+            if match.reloadRemaining == 0 && match.ammo <= max(1, match.magazineCapacity / 4) { Text("POCHI COLPI").font(.caption2.bold()).foregroundStyle(.orange) }
+        }.shadow(color: .black, radius: 3)
+    }
+
+    private var aimControls: some View {
+        VStack {
+            if match.canUseBonus { abilities }
+            Text("MIRA").font(.caption.bold()).frame(width: 80, height: 80)
+                .background(.black.opacity(aiming ? 0.6 : 0.3), in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.6)))
+                .contentShape(Circle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !match.paused { aiming = true } }.onEnded { _ in aiming = false })
+                .accessibilityLabel("Mira")
         }
     }
 
@@ -146,8 +178,8 @@ struct PracticeHUD: View {
             VStack(spacing: 3) {
                 Image(systemName: "arrow.clockwise").font(.title2.bold())
                 Text("RICARICA").font(.caption2.bold())
-            }.frame(width: 72, height: 72)
-        }.buttonStyle(.borderedProminent).tint(.black.opacity(0.75))
+            }.frame(width: 60, height: 60)
+        }.buttonStyle(.plain).background(.black.opacity(0.4), in: Circle())
             .disabled(match.paused || match.reloadRemaining > 0)
     }
 
@@ -157,11 +189,11 @@ struct PracticeHUD: View {
     private var fireControl: some View {
         VStack(spacing: 3) {
             Image(systemName: "scope").font(.title2.weight(.medium))
-            Text("SPARA").font(.caption2.weight(.heavy))
+            Text("FUOCO").font(.caption2.weight(.heavy))
         }
         .frame(width: 96, height: 96)
-        .foregroundStyle(.black)
-        .background(match.canFire ? Color.cyan : Color.gray, in: Circle())
+        .foregroundStyle(.white)
+        .background((match.canFire ? Color.cyan : Color.gray).opacity(0.35), in: Circle())
         .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 2).padding(5))
         .scaleEffect(pressing ? 0.9 : 1)
         .animation(.easeOut(duration: 0.1), value: pressing)
@@ -180,7 +212,7 @@ struct PracticeHUD: View {
             Text("\(match.score) punti").font(.system(.title, design: .monospaced, weight: .bold)).foregroundStyle(.cyan)
             Text("\(match.kills) eliminati · \(Int(match.accuracy * 100))% precisione · Serie \(match.bestStreak)")
                 .font(.caption).multilineTextAlignment(.center)
-            Button("Torna alla scansione") { controller.stopPractice() }
+            Button(controller.snapshot.quickPlay ? "Termina partita" : "Torna alla scansione") { controller.stopPractice() }
                 .buttonStyle(.borderedProminent).tint(.cyan).foregroundStyle(.black)
         }.padding(20).frame(maxWidth: .infinity).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
     }

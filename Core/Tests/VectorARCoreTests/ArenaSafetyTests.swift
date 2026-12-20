@@ -2,6 +2,13 @@ import XCTest
 import VectorARCore
 
 final class ArenaSafetyTests: XCTestCase {
+    func testQuickPlayNeedsLocalDepthButNoRoomSurvey() {
+        XCTAssertTrue(ArenaSafety.localSpaceReady(freshGeometry: true, recentDepth: true, freeCells: 1))
+        XCTAssertFalse(ArenaSafety.localSpaceReady(freshGeometry: false, recentDepth: true, freeCells: 10))
+        XCTAssertFalse(ArenaSafety.localSpaceReady(freshGeometry: true, recentDepth: false, freeCells: 10))
+        XCTAssertFalse(ArenaSafety.localSpaceReady(freshGeometry: true, recentDepth: true, freeCells: 0))
+    }
+
     func test07TrackingLossForcesActiveMatchToPause() {
         let safe = ArenaSafety(trackingNormal: true, scanReady: true, nearBoundary: false)
         let lost = ArenaSafety(trackingNormal: false, scanReady: true, nearBoundary: false)

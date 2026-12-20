@@ -319,7 +319,10 @@ final class PracticeSession {
               let frame = view.session.currentFrame else { return }
         guard case .normal = frame.camera.trackingState else { pauseForUnsafeTracking(); return }
         let now = ProcessInfo.processInfo.systemUptime
-        rules.update(deltaTime: Float(max(0, now - lastTickTime)))
+        // Start timing at the first target or the first weapon action.
+        if !drones.isEmpty || rules.stats.elapsed > 0 || rules.stats.shots > 0 || rules.isCharging {
+            rules.update(deltaTime: Float(max(0, now - lastTickTime)))
+        }
         lastTickTime = now
         if rules.isFinished { finishMatch(); return }
 
@@ -357,7 +360,9 @@ final class PracticeSession {
             if rules.isFinished { finishMatch(); return }
         }
         if let nearest = drones.values.min(by: { simd_distance(camera, $0.position) < simd_distance(camera, $1.position) }) {
-            let right = SIMD3(t.columns.0.x, t.columns.0.y, t.columns.0.z)
+            let orientation = view.window?.windowScene?.interfaceOrientation ?? .landscapeRight
+            let screen = simd_inverse(frame.camera.viewMatrix(for: orientation))
+            let right = SIMD3(screen.columns.0.x, screen.columns.0.y, screen.columns.0.z)
             let offset = nearest.position - camera
             state.targetBearing = Double(atan2(simd_dot(offset, right), simd_dot(offset, forward)))
         } else { state.targetBearing = nil }
@@ -414,7 +419,9 @@ final class PracticeSession {
             return
         }
         let otherDrones = obstacles(excluding: drone.id)
-        if (decision.wantsPath || drone.autonomy.route.isEmpty) && !drone.isPlanning && now >= drone.autonomy.nextPlanTime {
+        let extensionStart = drone.autonomy.continuationStart(from: drone.motionEnd)
+        if (drone.autonomy.route.isEmpty || extensionStart != nil)
+            && !drone.isPlanning && now >= drone.autonomy.nextPlanTime {
             requestPath(for: drone, camera: camera, worker: worker, others: otherDrones, epoch: currentEpoch)
         }
         guard drone.canQueueMotion else { return }
@@ -451,7 +458,7 @@ final class PracticeSession {
             speed: speed, maxDistance: min(5, distance + 0.8), damage: damage, view: view) else { return }
         projectiles[projectile.id] = projectile
         planProjectile(projectile, worker: worker, epoch: epoch)
-        feedback(.enemy, at: origin)
+        audio.play(.enemy, at: origin)
     }
 
     private func planProjectile(_ projectile: EnemyProjectile, worker: ScanSessionDelegate, epoch currentEpoch: Int) {
@@ -500,7 +507,8 @@ final class PracticeSession {
                 continue
             case .hit:
                 if rules.applyProjectileDamage(projectile.damage) {
-                    feedback(.hit, at: projectile.position)
+                    audio.play(.hit, at: projectile.position)
+                    haptics.play(.enemy)
                     state.message = "Colpito! Schiva i proiettili in arrivo."
                     noteDebugShot(DebugShotData(start: start, end: projectile.position, result: .hit, hasImpact: true))
                 }
@@ -524,19 +532,19 @@ final class PracticeSession {
 
     private func requestPath(for drone: ActiveDrone, camera: SIMD3<Float>, worker: ScanSessionDelegate,
                              others: [DroneObstacle], epoch currentEpoch: Int) {
-        let start = drone.motionEnd
+        let start = drone.autonomy.continuationStart(from: drone.motionEnd) ?? drone.motionEnd
         let decisionState = drone.autonomy.state
         let radius = drone.radius
         drone.isPlanning = true
-        drone.autonomy.nextPlanTime = ProcessInfo.processInfo.systemUptime + 0.9
+        drone.autonomy.nextPlanTime = ProcessInfo.processInfo.systemUptime + 0.35
         Task { [weak self, weak drone] in
             let path = await worker.planTargetPath(from: start, player: camera, state: decisionState,
                                                       radius: radius, margin: 0.06, otherDrones: others)
             guard let self, let drone, self.drones[drone.id] === drone else { return }
             drone.isPlanning = false
-            guard self.canAdvance(epoch: currentEpoch), drone.autonomy.state == decisionState,
-                  simd_distance(start, drone.motionEnd) < 0.12, let path else { return }
-            drone.autonomy.setRoute(path, player: camera)
+            guard self.canAdvance(epoch: currentEpoch), drone.autonomy.state == decisionState, let path else { return }
+            let endpoint = drone.motionEnd
+            drone.autonomy.appendRoute(path, player: camera, startingAt: start, from: endpoint)
         }
     }
 
@@ -573,7 +581,6 @@ final class PracticeSession {
         effects.clear()
         debugRenderer?.clearGame()
         audio.stop()
-        haptics.stop()
         state.finished = true
         state.paused = false
         state.message = rules.playerHealth <= 0 ? "Energia esaurita. Partita conclusa." : "Tempo terminato. Partita conclusa."

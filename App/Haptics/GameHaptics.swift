@@ -10,11 +10,11 @@ final class GameHaptics {
         guard GamePreferences.shared.hapticsEnabled else { return }
         let profile: (Float, Float, Bool)
         switch cue {
-        case .pulse, .flux: profile = (0.45, 0.75, false)
+        case .pulse, .flux: profile = (0.68, 0.92, false)
         case .nova, .arc: profile = (0.8, 0.45, false)
         case .hit: profile = (0.65, 0.85, false)
         case .destroyed: profile = (0.9, 0.4, true)
-        case .enemy: profile = (0.85, 0.25, true)
+        case .enemy: profile = (1, 0.18, true)
         case .blocked: profile = (0.35, 0.3, false)
         case .bonus, .reload: profile = (0.4, 0.65, true)
         case .ambient: return
@@ -26,6 +26,7 @@ final class GameHaptics {
             }
             if engine == nil {
                 let newEngine = try CHHapticEngine()
+                newEngine.playsHapticsOnly = true
                 try newEngine.start()
                 engine = newEngine
             }

@@ -11,7 +11,7 @@ public struct DroneDecision: Sendable, Equatable {
     public let speed: Float
 }
 
-/// A scout's tactical state, independent of AR presentation and path selection.
+/// A drone's tactical state, independent of AR presentation and path selection.
 public struct DroneBehavior: Sendable {
     public private(set) var state: DroneState = .spawn
     private var stateElapsed: Float = 0
@@ -72,12 +72,13 @@ public struct DroneBehavior: Sendable {
         }
         let speed: Float
         switch state {
-        case .spawn, .damaged, .destroyed: speed = 0
-        case .patrol: speed = 0.65
-        case .search, .reposition: speed = 0.8
-        case .engage: speed = 0.4
-        case .evade: speed = 1.2
-        case .reload: speed = 0.5
+        case .spawn, .destroyed: speed = 0
+        case .patrol: speed = 0.85
+        case .search, .reposition: speed = 1
+        case .engage: speed = 0.85
+        case .evade: speed = 1.35
+        case .damaged: speed = 1
+        case .reload: speed = 0.85
         }
         return DroneDecision(state: state, wantsPath: speed > 0 && (!hasPath || previousState != state),
                              wantsFire: wantsFire, speed: speed)

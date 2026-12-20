@@ -2,11 +2,28 @@
 
 final class VectorARUITests: XCTestCase {
     @MainActor
-    func testSetupAndScanner() {
+    func testQuickPlayOpensCameraWithoutSurvey() {
         let app = XCUIApplication()
         app.launch()
         let play = app.buttons["home.play"]
         XCTAssertTrue(play.waitForExistence(timeout: 20))
+        play.tap()
+        #if targetEnvironment(simulator)
+        let status = app.staticTexts["quick.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 8))
+        XCTAssertTrue(status.label.contains("LiDAR"))
+        XCTAssertFalse(app.buttons["Avvia partita"].exists)
+        XCTAssertFalse(app.staticTexts["scanner.instruction"].exists)
+        #endif
+    }
+
+    @MainActor
+    func testSetupAndScanner() {
+        let app = XCUIApplication()
+        app.launch()
+        let play = app.buttons["home.setup"]
+        XCTAssertTrue(play.waitForExistence(timeout: 20))
+        if !play.isHittable { app.swipeUp() }
         play.tap()
         let scan = app.buttons["setup.scan"]
         if !scan.isHittable { app.swipeUp() }

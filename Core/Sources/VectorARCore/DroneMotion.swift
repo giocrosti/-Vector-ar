@@ -79,7 +79,8 @@ public struct DroneMotion: Sendable {
 
     public mutating func proposedPosition(
         from: SIMD3<Float>, towards: SIMD3<Float>, deltaTime: Float, speed: Float,
-        acceleration: Float, radius: Float, otherDrones: [DroneObstacle]
+        acceleration: Float, radius: Float, otherDrones: [DroneObstacle],
+        continuingTowards nextWaypoint: SIMD3<Float>? = nil
     ) -> SIMD3<Float> {
         guard from.isFinitePoint, towards.isFinitePoint, deltaTime.isFinite, deltaTime > 0,
               speed.isFinite, speed >= 0, acceleration.isFinite, acceleration > 0,
@@ -92,8 +93,19 @@ public struct DroneMotion: Sendable {
         let dt = Double(deltaTime)
         let a = Double(acceleration)
         let direction = offset / distance
-        // The stopping distance v²/(2a) sets a lower speed near the waypoint.
-        let desired = direction * min(Double(speed), (2 * a * distance).squareRoot())
+        // Brake for the next turn. Straight continuations can retain full speed,
+        // and a reversal has the same braking distance as a final destination.
+        var cornerSpeed = 0.0
+        if let nextWaypoint, nextWaypoint.isFinitePoint {
+            let nextOffset = Vector(nextWaypoint) - Vector(towards)
+            let nextDistance = Self.length(nextOffset)
+            if nextDistance > 0 {
+                let alignment = max(-1, min(1, Self.dot(direction, nextOffset) / nextDistance))
+                cornerSpeed = Double(speed) * (1 + alignment) * 0.5
+            }
+        }
+        let approachSpeed = (cornerSpeed * cornerSpeed + 2 * a * distance).squareRoot()
+        let desired = direction * min(Double(speed), approachSpeed)
         let change = desired - velocity
         let changeLength = Self.length(change)
         let previousVelocity = velocity
@@ -124,7 +136,7 @@ public struct DroneMotion: Sendable {
                 stop(); return from
             }
         }
-        if arrived { stop() }
+        if arrived { velocity = direction * min(cornerSpeed, Self.length(velocity)) }
         return candidate
     }
 

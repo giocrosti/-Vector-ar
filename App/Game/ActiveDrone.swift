@@ -76,15 +76,20 @@ final class ActiveDrone {
 
     func orient(toward camera: SIMD3<Float>, previous: SIMD3<Float>, deltaTime: Float) {
         model.setPosition(position, relativeTo: nil)
-        let facing = SIMD3<Float>(camera.x - position.x, 0, camera.z - position.z)
+        let velocity = (position - previous) / max(1.0 / 240, deltaTime)
+        let horizontalTravel = SIMD3<Float>(velocity.x, 0, velocity.z)
+        let cameraFacing = SIMD3<Float>(camera.x - position.x, 0, camera.z - position.z)
+        let followingRoute = attackDeadline == nil && [.patrol, .search].contains(autonomy.state)
+        let facing = followingRoute && simd_length_squared(horizontalTravel) > 0.04 ? horizontalTravel : cameraFacing
         guard simd_length_squared(facing) > 0.001 else { return }
         let axis = simd_normalize(facing)
         let yaw = atan2(-axis.x, -axis.z)
         let sideways = SIMD3<Float>(-axis.z, 0, axis.x)
-        let travel = simd_dot(position - previous, sideways) / max(0.02, deltaTime)
-        let roll = max(-0.25, min(0.25, travel * 0.32))
-        let desired = simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1))
-        model.orientation = simd_slerp(model.orientation, desired, 1 - exp(-deltaTime * 7))
+        let roll = max(-0.38, min(0.38, -simd_dot(horizontalTravel, sideways) * 0.34))
+        let pitch = max(-0.26, min(0.26, -simd_dot(horizontalTravel, axis) * 0.22 + velocity.y * 0.10))
+        let desired = simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)) *
+            simd_quatf(angle: pitch, axis: SIMD3(1, 0, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1))
+        model.orientation = simd_slerp(model.orientation, desired, 1 - exp(-deltaTime * 6))
     }
 
     var label: String {

@@ -10,6 +10,12 @@ public struct ArenaSafety: Sendable, Equatable {
         self.nearBoundary = nearBoundary
     }
 
+    /// Quick play needs local sensor evidence. Each spawn and trajectory still
+    /// requires an independent free-volume check against the live grid.
+    public static func localSpaceReady(freshGeometry: Bool, recentDepth: Bool, freeCells: Int) -> Bool {
+        freshGeometry && recentDepth && freeCells > 0
+    }
+
     public var allowsPlay: Bool { trackingNormal && scanReady && !nearBoundary }
 
     public func requiresPause(matchActive: Bool, alreadyPaused: Bool) -> Bool {
