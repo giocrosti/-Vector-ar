@@ -7,6 +7,7 @@ final class GamePreferences: ObservableObject {
     static let shared = GamePreferences()
     private let defaults: UserDefaults
 
+    @Published var tapToFire: Bool { didSet { save(tapToFire, "tapToFire") } }
     @Published var leftHanded: Bool { didSet { save(leftHanded, "leftHanded") } }
     @Published var reduceEffects: Bool { didSet { save(reduceEffects, "reduceEffects") } }
     @Published var hapticsEnabled: Bool { didSet { save(hapticsEnabled, "hapticsEnabled") } }
@@ -22,6 +23,7 @@ final class GamePreferences: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        tapToFire = defaults.bool(forKey: "VectorAR.tapToFire")
         leftHanded = defaults.object(forKey: "VectorAR.leftHanded") as? Bool ?? false
         reduceEffects = defaults.object(forKey: "VectorAR.reduceEffects") as? Bool ?? false
         hapticsEnabled = defaults.object(forKey: "VectorAR.hapticsEnabled") as? Bool ?? true

@@ -24,11 +24,15 @@ struct PracticeHUD: View {
                         .accessibilityLabel("Direzione del drone")
                 }
             }.allowsHitTesting(false)
-            GeometryReader { geometry in
-                WeaponFeedback(match: match, aiming: aiming)
-                    .position(x: geometry.size.width / 2 + (aiming ? 0 : geometry.size.width * 0.18),
-                              y: aiming ? geometry.size.height / 2 + 84 : geometry.size.height - 65)
-                    .allowsHitTesting(false)
+            if preferences.tapToFire && !match.paused && !match.finished {
+                GeometryReader { geometry in
+                    Color.clear.frame(width: geometry.size.width / 2)
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+                            if !pressing { pressing = true; controller.beginFire() }
+                        }.onEnded { _ in stopFiring() })
+                        .offset(x: geometry.size.width / 2)
+                }
             }
             HStack {
                 verticalVitals

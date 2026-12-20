@@ -6,6 +6,7 @@ struct SettingsScreen: View {
     var body: some View {
         Form {
             Section("Accessibilità") {
+                Toggle("Tocca la metà destra per sparare", isOn: $preferences.tapToFire)
                 Toggle("Comandi per mancini", isOn: $preferences.leftHanded)
                 Toggle("Riduci effetti", isOn: $preferences.reduceEffects)
                 Toggle("Feedback aptico", isOn: $preferences.hapticsEnabled)

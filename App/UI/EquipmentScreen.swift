@@ -11,7 +11,7 @@ struct EquipmentScreen: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(weapon.label).font(.headline)
                             Text(description(weapon)).font(.caption).foregroundStyle(.cyan)
-                            Text("Danno \(Int(weapon.configuration.damage)) · Energia \(Int(weapon.configuration.energyCost)) · Portata \(weapon.configuration.range, specifier: "%.1f") m")
+                            Text("Danno \(Int(TuningStore.shared.tuning.weapon(weapon).damage)) · Caricatore \(TuningStore.shared.tuning.weapon(weapon).magazineCapacity) · Portata \(weapon.configuration.range, specifier: "%.1f") m")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text("Cadenza \(weapon.configuration.shotsPerSecond, specifier: "%.1f")/s · Ricarica \(weapon.configuration.reloadDuration, specifier: "%.1f") s")
                                 .font(.caption2).foregroundStyle(.secondary)

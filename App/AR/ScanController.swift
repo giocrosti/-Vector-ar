@@ -31,7 +31,7 @@ struct ScanCameraView: UIViewRepresentable {
 final class ScanController: ObservableObject {
     @Published private(set) var snapshot: ScanSnapshot
     @Published private(set) var practice = PracticeSnapshot()
-    @Published var aiming = false
+    @Published var aiming = false { didSet { practiceSession.aiming = aiming } }
     @Published var showMesh = true {
         didSet { updateDisplay() }
     }

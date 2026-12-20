@@ -20,8 +20,10 @@ struct ScannerScreen: View {
         ZStack(alignment: .bottom) {
             ScanCameraView(controller: controller)
                 .ignoresSafeArea()
-                .scaleEffect(controller.aiming ? 1.24 : 1)
-                .animation(.easeOut(duration: 0.16), value: controller.aiming)
+            if controller.aiming {
+                RadialGradient(colors: [.clear, .black.opacity(0.35)], center: .center, startRadius: 100, endRadius: 415)
+                    .ignoresSafeArea().allowsHitTesting(false)
+            }
             if controller.practice.active {
                 if !controller.practice.finished {
                     ReticleView(match: controller.practice)
@@ -33,9 +35,6 @@ struct ScannerScreen: View {
                     showDiagnostics = true
                 }
             } else if controller.snapshot.quickPlay {
-                WeaponFeedback(match: PracticeSnapshot(), aiming: false)
-                    .offset(x: 105, y: 28)
-                    .allowsHitTesting(false)
                 VStack {
                     HStack {
                         Button { dismiss() } label: {
@@ -122,14 +121,21 @@ private struct ReticleView: View {
 
     var body: some View {
         ZStack {
+            if match.hitMarker {
+                ForEach(0..<4) { i in
+                    Capsule().fill(match.killMarker ? Color.red : Color.white)
+                        .frame(width: 3, height: 11).offset(y: -14)
+                        .rotationEffect(.degrees(Double(i) * 90 + 45))
+                }
+            }
             if flash {
                 Circle().stroke(.cyan.opacity(0.9), lineWidth: 3).frame(width: 56, height: 56)
             }
             Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2).frame(width: 32, height: 32)
-            Circle().fill(match.canFire ? Color.cyan : Color.white).frame(width: 4, height: 4)
+            Circle().fill(match.onTarget ? Color.red : match.canFire ? Color.cyan : Color.white).frame(width: 4, height: 4)
             ForEach(0..<4) { index in
-                Capsule().fill(match.canFire ? Color.cyan : Color.white.opacity(0.65))
-                    .frame(width: 2, height: 8).offset(y: -24).rotationEffect(.degrees(Double(index) * 90))
+                Capsule().fill(match.onTarget ? Color.red : match.canFire ? Color.cyan : Color.white.opacity(0.65))
+                    .frame(width: 2, height: 8).offset(y: flash ? -30 : match.onTarget ? -16 : -24).rotationEffect(.degrees(Double(index) * 90))
             }
             if match.charging {
                 Circle().trim(from: 0, to: match.chargeProgress)

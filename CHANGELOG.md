@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione gameplay · fase 2 — Armi e mira
+
+Mira assistita regolabile, traccianti dalla bocca dell’arma, arma 3D e danni multipli per Arc e Nova. Fase 1 verificata con 77 test Core e 7 Python.
+
 ## Revisione gameplay · fase 1 — Simulazione e collisioni
 
 Simulazione a 60 Hz, collisioni sincrone su mesh e pausa senza rimozione dei droni. Fase 0 verificata con 74 test Core e 7 Python.

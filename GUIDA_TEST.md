@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 2 — Armi e mira
+
+In Allenamento a 3 m registra 100 tiri centrati e punta ad almeno 95 impatti. Verifica cadenza Flux, vampa entro un frame, cono nullo, ADS, tap destro, rosa di Arc e area Nova.
+
 ## Revisione gameplay · fase 1 — Simulazione e collisioni
 
 Gioca tre minuti con quattro droni e misura FPS e percentili. Ruota rapidamente il telefono, inquadra una finestra e verifica ripresa, confini e tiri in campo libero.

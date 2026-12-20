@@ -112,30 +112,60 @@ public enum WeaponKind: String, CaseIterable, Codable, Sendable {
     public var configuration: WeaponConfiguration {
         switch self {
         case .pulse:
-            WeaponConfiguration(damage: 34, energyCost: 10, shotsPerSecond: 2, reloadDuration: 1.4,
-                                heatPerShot: 12, heatRecoveryPerSecond: 15, chargeDuration: 0, range: 8)
+            WeaponConfiguration(damage: 25, magazineCapacity: 16, shotsPerSecond: 4, reloadDuration: 1.3, range: 30)
         case .flux:
-            WeaponConfiguration(damage: 16, energyCost: 5, shotsPerSecond: 5, reloadDuration: 1.8,
-                                heatPerShot: 14, heatRecoveryPerSecond: 22, chargeDuration: 0, range: 5)
+            WeaponConfiguration(damage: 12, magazineCapacity: 40, shotsPerSecond: 9, reloadDuration: 1.8,
+                                heatPerShot: 6, heatRecoveryPerSecond: 28, range: 20, dispersionDegrees: 1.5)
         case .nova:
-            WeaponConfiguration(damage: 115, energyCost: 30, shotsPerSecond: 1, reloadDuration: 2,
-                                heatPerShot: 42, heatRecoveryPerSecond: 20, chargeDuration: 1.2, range: 7)
+            WeaponConfiguration(damage: 90, magazineCapacity: 5, shotsPerSecond: 1, reloadDuration: 2,
+                                chargeDuration: 0.7, range: 30, blastRadius: 1)
         case .arc:
-            WeaponConfiguration(damage: 60, energyCost: 16, shotsPerSecond: 1.6, reloadDuration: 1.5,
-                                heatPerShot: 23, heatRecoveryPerSecond: 24, chargeDuration: 0, range: 2.2)
+            WeaponConfiguration(damage: 14, magazineCapacity: 6, shotsPerSecond: 1.4, reloadDuration: 1.5,
+                                range: 8, dispersionDegrees: 8, pelletCount: 7, damageFalloffStart: 4)
         }
     }
 }
 
 public struct WeaponConfiguration: Sendable, Equatable {
     public let damage: Float
-    public let energyCost: Float
+    public let magazineCapacity: Int
     public let shotsPerSecond: Float
     public let reloadDuration: Float
     public let heatPerShot: Float
     public let heatRecoveryPerSecond: Float
     public let chargeDuration: Float
     public let range: Float
+    public let dispersionDegrees: Float
+    public let pelletCount: Int
+    public let blastRadius: Float
+    public let damageFalloffStart: Float?
+
+    /// Energy is derived for displays retained from earlier versions.
+    public var energyCost: Float { 100 / Float(magazineCapacity) }
+
+    init(damage: Float, magazineCapacity: Int, shotsPerSecond: Float, reloadDuration: Float,
+         heatPerShot: Float = 0, heatRecoveryPerSecond: Float = 0, chargeDuration: Float = 0,
+         range: Float, dispersionDegrees: Float = 0, pelletCount: Int = 1,
+         blastRadius: Float = 0, damageFalloffStart: Float? = nil) {
+        self.damage = damage
+        self.magazineCapacity = magazineCapacity
+        self.shotsPerSecond = shotsPerSecond
+        self.reloadDuration = reloadDuration
+        self.heatPerShot = heatPerShot
+        self.heatRecoveryPerSecond = heatRecoveryPerSecond
+        self.chargeDuration = chargeDuration
+        self.range = range
+        self.dispersionDegrees = dispersionDegrees
+        self.pelletCount = pelletCount
+        self.blastRadius = blastRadius
+        self.damageFalloffStart = damageFalloffStart
+    }
+
+    public func damageMultiplier(at distance: Float) -> Float {
+        guard distance.isFinite, distance >= 0, distance <= range else { return 0 }
+        guard let start = damageFalloffStart, distance > start else { return 1 }
+        return 1 - 0.65 * (distance - start) / (range - start)
+    }
 }
 
 public enum BonusKind: String, CaseIterable, Codable, Sendable {

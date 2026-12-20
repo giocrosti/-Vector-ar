@@ -57,4 +57,4 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 - L'arena può misurare fino a 20 × 20 m in orizzontale. L'ampliamento conserva la griglia rilevata e lascia sconosciuti i voxel nuovi; gli spazi collegati devono essere scansionati.
 
 - L’avvio rapido usa tracking ARKit locale e LiDAR continuo. La preparazione manuale mantiene i criteri di copertura completi.
-- La navigazione può estendere la rotta a partire dall'ultimo waypoint ancora valido. La velocità di uscita dipende dall'angolo di virata. La mira ingrandisce la vista attorno al raggio centrale. Il lancio nemico produce audio e il danno confermato produce il doppio impulso aptico.
+- La navigazione può estendere la rotta a partire dall'ultimo waypoint ancora valido. La velocità di uscita dipende dall'angolo di virata. La mira centra l’arma 3D e restringe dispersione e assistenza mantenendo la risoluzione della camera. Il lancio nemico produce audio e il danno confermato produce il doppio impulso aptico.

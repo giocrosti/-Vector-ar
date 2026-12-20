@@ -27,7 +27,7 @@ final class GameEffects {
     func beam(origin: SIMD3<Float>, direction: SIMD3<Float>, distance: Float, weapon: WeaponKind? = nil) {
         guard let view, distance.isFinite, distance > 0.19, simd_length_squared(direction) > 0.001 else { return }
         let axis = simd_normalize(direction)
-        let start = origin + axis * 0.16
+        let start = origin
         let end = origin + axis * distance
         let length = simd_distance(start, end)
         let color: UIColor
@@ -39,7 +39,7 @@ final class GameEffects {
         case nil: color = .systemRed
         }
         let slot: BeamSlot
-        if beams.count < 6 {
+        if beams.count < 8 {
             slot = BeamSlot(view: view, mesh: beamMesh, pulseMesh: pulseMesh)
             beams.append(slot)
         } else {
@@ -48,7 +48,7 @@ final class GameEffects {
         }
         slot.show(center: (start + end) * 0.5, axis: axis, length: length,
                   radius: weapon == .nova ? 0.028 : 0.014, color: color,
-                  halo: !reduced, duration: reduced ? 0.18 : 0.28)
+                  halo: !reduced, duration: 0.085)
     }
 
     func impact(at point: SIMD3<Float>, destroyed: Bool = false, blocked: Bool = false) {
@@ -116,6 +116,7 @@ private final class BeamSlot {
             halo.model = ModelComponent(mesh: mesh, materials: [glow])
             halo.transform = Transform(scale: SIMD3(radius * 2.5, length, radius * 2.5), rotation: rotation, translation: center)
         }
+        anchor.components.set(OpacityComponent(opacity: 1))
         anchor.isEnabled = true
         pulse.stopAllAnimations(recursive: false)
         pulse.model = ModelComponent(mesh: pulseMesh, materials: [UnlitMaterial(color: .white)])
@@ -124,7 +125,9 @@ private final class BeamSlot {
         pulse.move(to: Transform(scale: pulseScale, rotation: rotation, translation: center + axis * (length / 2)),
             relativeTo: anchor, duration: duration * 0.7, timingFunction: .linear)
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(duration))
+            try? await Task.sleep(for: .seconds(duration * 0.7))
+            if let self, self.generation == current { self.anchor.components.set(OpacityComponent(opacity: 0.35)) }
+            try? await Task.sleep(for: .seconds(duration * 0.3))
             if let self, self.generation == current { self.hide() }
         }
     }

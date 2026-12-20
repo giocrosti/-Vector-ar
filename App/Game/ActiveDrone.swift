@@ -11,6 +11,9 @@ final class ActiveDrone {
     let radius: Float
     let anchor: AnchorEntity
     let model: Entity
+    static let targetGroup = CollisionGroup(rawValue: 1 << 20)
+    private let hitFlash: ModelEntity
+    private var flashRemaining: Float = 0
     private var track: DroneMotionTrack
     var position: SIMD3<Float> { track.position }
     var motionEnd: SIMD3<Float> { track.endPosition }
@@ -29,6 +32,12 @@ final class ActiveDrone {
         track = DroneMotionTrack(position: position)
         anchor = AnchorEntity(world: SIMD3<Float>.zero)
         model = DroneVisual.make(logical.kind)
+        hitFlash = ModelEntity(mesh: .generateSphere(radius: radius * 0.88), materials: [UnlitMaterial(color: .white)])
+        model.name = "target-\(logical.id)"
+        model.components.set(CollisionComponent(shapes: [.generateSphere(radius: radius)],
+            mode: .trigger, filter: CollisionFilter(group: Self.targetGroup, mask: [])))
+        hitFlash.isEnabled = false
+        model.addChild(hitFlash)
         anchor.addChild(model)
         view.scene.addAnchor(anchor)
         model.setPosition(position, relativeTo: nil)
@@ -36,6 +45,11 @@ final class ActiveDrone {
         warning.isEnabled = false
         model.addChild(warning)
         autonomy.updateHealth(logical.health / max(1, logical.maxHealth))
+    }
+
+    func flashHit() {
+        flashRemaining = 0.06
+        hitFlash.isEnabled = true
     }
 
     func remove() { anchor.removeFromParent() }
@@ -59,6 +73,10 @@ final class ActiveDrone {
     }
 
     func renderFrame(deltaTime: Float, camera: SIMD3<Float>, elapsed: Float, now: Double, detailed: Bool, reduced: Bool) {
+        if flashRemaining > 0 {
+            flashRemaining -= deltaTime
+            if flashRemaining <= 0 { hitFlash.isEnabled = false }
+        }
         let previous = position
         _ = track.advance(deltaTime: deltaTime)
         orient(toward: camera, previous: previous, deltaTime: deltaTime)
@@ -75,7 +93,8 @@ final class ActiveDrone {
     }
 
     func orient(toward camera: SIMD3<Float>, previous: SIMD3<Float>, deltaTime: Float) {
-        model.setPosition(position, relativeTo: nil)
+        let recoil = flashRemaining > 0 ? Float(0.04) * flashRemaining / 0.06 : 0
+        model.setPosition(position + SIMD3(0, recoil, 0), relativeTo: nil)
         let velocity = (position - previous) / max(1.0 / 240, deltaTime)
         let horizontalTravel = SIMD3<Float>(velocity.x, 0, velocity.z)
         let cameraFacing = SIMD3<Float>(camera.x - position.x, 0, camera.z - position.z)

@@ -66,14 +66,27 @@ public enum ShotResolution: Sendable, Equatable {
     case hit, destroyed, blocked, miss
 }
 
+/// A confirmed impact from one ray or one blast on a target.
+public struct ShotImpact: Sendable, Equatable {
+    public let targetID: Int
+    public let damage: Float
+    public let distance: Float
+
+    public init(targetID: Int, damage: Float, distance: Float) {
+        self.targetID = targetID
+        self.damage = damage
+        self.distance = distance
+    }
+}
+
 /// Owns the match clock, equipment, targets and progression. The AR caller is
-/// responsible for safety, placement, line of sight and verified geometry.
+/// responsible for placement, line of sight and confirmed impacts.
 public struct MatchRules: Sendable {
     public let configuration: MatchConfiguration
     public private(set) var stats = MatchStatistics()
     public private(set) var playerHealth: Float = 100
     public private(set) var playerShield: Float = 0
-    public private(set) var weaponEnergy: Float = 100
+    public private(set) var ammoRemaining: Int
     public private(set) var heat: Float = 0
     public private(set) var charge: Float = 0
     public private(set) var isCharging = false
@@ -88,11 +101,14 @@ public struct MatchRules: Sendable {
     private var spawnedInWave = 0
     private var pendingReplacements: [MatchDrone] = []
     private var earnedBonuses: [BonusKind] = []
-    private let tuning: GameplayTuning?
+    private let tuning: GameplayTuning
     private var shotPending = false
+    private var cooldownOvershoot: Float = 0
 
-    public init(configuration: MatchConfiguration = MatchConfiguration(), tuning: GameplayTuning? = nil) {
+    public init(configuration: MatchConfiguration = MatchConfiguration(), tuning: GameplayTuning = GameplayTuning()) {
+        let tuning = tuning.validated()
         self.tuning = tuning
+        ammoRemaining = tuning.weapon(configuration.weapon).magazineCapacity
         var normalized = configuration
         if ![60, 120, 180].contains(normalized.timeLimit) { normalized.timeLimit = 60 }
         self.configuration = normalized
@@ -112,8 +128,8 @@ public struct MatchRules: Sendable {
     public var maxActiveDrones: Int {
         switch configuration.mode {
         case .training: 1
-        case .timeAttack: configuration.difficulty == .easy ? 1 : 2
-        case .survival: min(tuning?.maxActiveDrones ?? 4, waveDroneCount, 1 + wave)
+        case .timeAttack: min(tuning.maxActiveDrones, configuration.difficulty == .easy ? 1 : 2)
+        case .survival: min(tuning.maxActiveDrones, waveDroneCount, 1 + wave)
         }
     }
 
@@ -128,10 +144,12 @@ public struct MatchRules: Sendable {
         return activeBonuses[.slow] == nil ? 1 : 0.5
     }
 
-    public var canBeginCharge: Bool { weaponReady && configuration.weapon == .nova && !isCharging }
-    /// Energy left over after the last whole shot cannot fire another round.
-    public var ammoRemaining: Int { tuning == nil ? Int(weaponEnergy / configuration.weapon.configuration.energyCost) : Int(weaponEnergy * Float(magazineCapacity) / 100 + 0.0001) }
-    public var magazineCapacity: Int { tuning?.weapon(configuration.weapon).magazineCapacity ?? Int(100 / configuration.weapon.configuration.energyCost) }
+    public var canBeginCharge: Bool {
+        !isFinished && !shotPending && reloadRemaining == 0 && !needsReload && configuration.weapon == .nova && !isCharging
+    }
+    public var magazineCapacity: Int { tuning.weapon(configuration.weapon).magazineCapacity }
+    public var weaponDamage: Float { tuning.weapon(configuration.weapon).damage }
+    public var weaponEnergy: Float { 100 * Float(ammoRemaining) / Float(magazineCapacity) }
     public var needsReload: Bool { ammoRemaining == 0 }
     public var reloadProgress: Float {
         guard reloadRemaining > 0 else { return 1 }
@@ -198,16 +216,24 @@ public struct MatchRules: Sendable {
         guard active, !isFinished, deltaTime.isFinite, deltaTime > 0 else { return }
         let delta = min(deltaTime, remainingTime ?? deltaTime)
         stats.elapsed += delta
-        cooldownRemaining = max(0, cooldownRemaining - delta)
+        if cooldownRemaining > 0 {
+            let next = cooldownRemaining - delta
+            cooldownRemaining = next > 0.000001 ? next : 0
+            cooldownOvershoot = min(1.0 / 60, max(0, -next))
+        } else {
+            cooldownOvershoot = 0
+        }
         let weapon = configuration.weapon.configuration
         heat = max(0, heat - weapon.heatRecoveryPerSecond * delta)
         if heat <= 35 { isOverheated = false }
         if reloadRemaining > 0 {
-            reloadRemaining = max(0, reloadRemaining - delta)
-            if reloadRemaining == 0 { weaponEnergy = 100 }
+            let next = reloadRemaining - delta
+            reloadRemaining = next > 0.000001 ? next : 0
+            if reloadRemaining == 0 { ammoRemaining = magazineCapacity }
         }
         if isCharging {
             charge = min(100, charge + (delta / weapon.chargeDuration) * 100)
+            if charge >= 99.999 { charge = 100 }
         }
         for (bonus, remaining) in activeBonuses {
             if remaining <= delta {
@@ -237,13 +263,12 @@ public struct MatchRules: Sendable {
         let weapon = configuration.weapon.configuration
         shotPending = true
         stats.shots += 1
-        if let tuning {
-            weaponEnergy = max(0, weaponEnergy - 100 / Float(magazineCapacity))
-            cooldownRemaining = 1 / tuning.weapon(configuration.weapon).shotsPerSecond
-        } else {
-            weaponEnergy -= weapon.energyCost
-            cooldownRemaining = 1 / weapon.shotsPerSecond
-        }
+        ammoRemaining -= 1
+        let period = 1 / tuning.weapon(configuration.weapon).shotsPerSecond
+        // Carry the fractional frame from an automatic cooldown into the next
+        // one. Waiting at least one extra step clears this carry in update().
+        cooldownRemaining = period - (configuration.weapon == .flux ? cooldownOvershoot : 0)
+        cooldownOvershoot = 0
         heat = min(100, heat + weapon.heatPerShot)
         if heat >= 100 { isOverheated = true }
         cancelCharge()
@@ -259,6 +284,20 @@ public struct MatchRules: Sendable {
 
     @discardableResult
     public mutating func resolveShot(_ result: ShotResult, targetID: Int? = nil, distance: Float? = nil) -> ShotResolution? {
+        let impacts: [ShotImpact]
+        if let targetID, let distance {
+            let damage = weaponDamage * configuration.weapon.configuration.damageMultiplier(at: distance)
+            impacts = [ShotImpact(targetID: targetID, damage: damage, distance: distance)]
+        } else {
+            impacts = []
+        }
+        return resolveShot(result, impacts: impacts)
+    }
+
+    /// Resolve every ray or area impact of one trigger press together. Each
+    /// target can receive several impacts, while accuracy and combo count once.
+    @discardableResult
+    public mutating func resolveShot(_ result: ShotResult, impacts: [ShotImpact]) -> ShotResolution? {
         guard shotPending, !isFinished else { return nil }
         shotPending = false
         guard result == .hit else {
@@ -266,8 +305,11 @@ public struct MatchRules: Sendable {
             return result == .blocked ? .blocked : .miss
         }
         let weapon = configuration.weapon.configuration
-        guard let targetID, let index = drones.firstIndex(where: { $0.id == targetID }),
-              let distance, distance.isFinite, distance >= 0, distance <= weapon.range else {
+        let validImpacts = impacts.filter { impact in
+            impact.damage.isFinite && impact.damage > 0 && impact.distance.isFinite && impact.distance >= 0 &&
+                impact.distance <= weapon.range && drones.contains { $0.id == impact.targetID }
+        }
+        guard !validImpacts.isEmpty else {
             stats.combo = 0
             return .miss
         }
@@ -278,29 +320,33 @@ public struct MatchRules: Sendable {
         let multiplier = activeBonuses[.scoreMultiplier] == nil ? 1 : 2
         stats.score += (10 + comboBonus) * multiplier
 
-        let damage = tuning?.weapon(configuration.weapon).damage ?? weapon.damage
-        let absorbed = min(drones[index].shield, damage)
-        drones[index].shield -= absorbed
-        drones[index].health = max(0, drones[index].health - (damage - absorbed))
-        if drones[index].health > 0 { return .hit }
+        var destroyed = false
+        for impact in validImpacts {
+            guard let index = drones.firstIndex(where: { $0.id == impact.targetID }) else { continue }
+            let absorbed = min(drones[index].shield, impact.damage)
+            drones[index].shield -= absorbed
+            drones[index].health = max(0, drones[index].health - (impact.damage - absorbed))
+            if drones[index].health > 0 { continue }
 
-        let killed = drones.remove(at: index)
-        stats.kills += 1
-        stats.score += killed.score * multiplier
-        if stats.kills.isMultiple(of: 3) {
-            let bonuses = BonusKind.allCases
-            earnedBonuses.append(bonuses[(stats.kills / 3 - 1) % bonuses.count])
+            destroyed = true
+            let killed = drones.remove(at: index)
+            stats.kills += 1
+            stats.score += killed.score * multiplier
+            if stats.kills.isMultiple(of: 3) {
+                let bonuses = BonusKind.allCases
+                earnedBonuses.append(bonuses[(stats.kills / 3 - 1) % bonuses.count])
+            }
         }
         if configuration.mode == .survival && spawnedInWave == waveDroneCount &&
             drones.isEmpty && pendingReplacements.isEmpty {
             wave += 1
             spawnedInWave = 0
         }
-        return .destroyed
+        return destroyed ? .destroyed : .hit
     }
 
     public mutating func reload() {
-        guard !isFinished, reloadRemaining == 0, weaponEnergy < 100 else { return }
+        guard !isFinished, reloadRemaining == 0, ammoRemaining < magazineCapacity else { return }
         cancelCharge()
         reloadRemaining = configuration.weapon.configuration.reloadDuration
     }
@@ -337,7 +383,7 @@ public struct MatchRules: Sendable {
         case .shield:
             playerShield = 100
         case .energyRecharge:
-            weaponEnergy = 100
+            ammoRemaining = magazineCapacity
             reloadRemaining = 0
             heat = 0
             isOverheated = false
