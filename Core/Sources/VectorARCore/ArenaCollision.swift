@@ -151,6 +151,36 @@ public enum ArenaCollision {
             && clear(from: from, to: to, radius: padding, meshes: meshes)
     }
 
+    /// Distance usable for rendering a beam. It stops at the nearest real mesh
+    /// or at the boundary of measured free space, even for an untargeted shot.
+    public static func visibleRayLength(origin: SIMD3<Float>, direction: SIMD3<Float>, maxDistance: Float,
+                                        meshes: [CollisionMesh], grid: ScanOccupancyGrid) -> Float {
+        guard origin.isFinitePoint, maxDistance.isFinite, maxDistance > 0,
+              let axis = unit(direction), meshes.allSatisfy(\.isValid) else { return 0 }
+        let normalized = Point3(axis)
+        var distance = maxDistance
+        var rayBounds = CollisionBounds()
+        rayBounds.include(origin)
+        rayBounds.include(origin + normalized * maxDistance)
+        for mesh in meshes where rayBounds.overlaps(mesh.bounds, padding: 0) {
+            if mesh.contains(origin) { return 0 }
+            for triangle in mesh.triangles where rayBounds.overlaps(triangle.bounds, padding: 0) {
+                if let hit = rayTriangle(origin: origin, direction: normalized, triangle: triangle, maxDistance: distance) {
+                    distance = min(distance, hit)
+                }
+            }
+        }
+        if grid.isFreeSweep(from: origin, to: origin + normalized * distance, radius: 0) { return distance }
+        var low: Float = 0
+        var high = distance
+        for _ in 0..<10 {
+            let midpoint = (low + high) * 0.5
+            if grid.isFreeSweep(from: origin, to: origin + normalized * midpoint, radius: 0) { low = midpoint }
+            else { high = midpoint }
+        }
+        return low
+    }
+
     private static func clear(from: Point3, to: Point3, radius: Float, meshes: [CollisionMesh]) -> Bool {
         let path = Segment(start: Vector(from), end: Vector(to))
         var bounds = CollisionBounds()

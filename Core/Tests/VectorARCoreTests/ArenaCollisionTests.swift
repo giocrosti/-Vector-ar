@@ -172,4 +172,11 @@ final class ArenaCollisionTests: XCTestCase {
         XCTAssertFalse(ArenaCollision.canMove(from: .zero, to: forward, radius: 0.1, margin: -1, meshes: [], grid: grid))
         XCTAssertFalse(ArenaCollision.canMove(from: .zero, to: forward, radius: 0.1, margin: 0, meshes: [mesh], grid: grid))
     }
+
+    func testVisualBeamStopsAtWallOrUnobservedSpace() {
+        let grid = corridor()
+        XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward, maxDistance: 4, meshes: [wall(2)], grid: grid), 2, accuracy: 0.001)
+        XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward, maxDistance: 4, meshes: [], grid: ScanOccupancyGrid()), 0)
+        XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward, maxDistance: 4, meshes: [], grid: grid), 4, accuracy: 0.001)
+    }
 }

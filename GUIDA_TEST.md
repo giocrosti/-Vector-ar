@@ -54,3 +54,7 @@ La resa dell'occlusione visiva, la precisione della geometria LiDAR, i tempi di 
 I test Core verificano durata e pausa, difficoltà, punteggio e combo, ricarica e surriscaldamento, carica Nova, gittata Arc, bonus, ondate e boss, serializzazione dei risultati e sconfitta.
 
 Su iPhone prova tutte e tre le modalità. Configura bersagli statici e mobili in allenamento, verifica il conto alla rovescia di Time Attack e le ondate progressivamente più impegnative in Sopravvivenza. Prova Pulse e Arc con un tocco, Flux mantenendo premuto Spara e Nova mantenendo premuto fino alla carica completa e rilasciando. Verifica le barre di energia e i bonus ottenuti dopo le eliminazioni, la presenza di più droni separati e la cronologia dopo la conclusione di una partita.
+
+## Milestone 5
+
+Verifiche automatiche per le forme d'onda dei suoni originali e per la distanza visiva del laser, limitata da ostacoli e zone sconosciute. Su iPhone controlla menu e anteprima, resa dei quattro modelli, rottura dello scudo Titan, mimetizzazione Phantom, laser, particelle, audio spaziale, feedback aptico e impostazioni. Prova l'HUD sia in orizzontale sia in verticale. Attiva i comandi mancini e la riduzione degli effetti e verifica che le preferenze vengano conservate al riavvio.

@@ -1,0 +1,46 @@
+import Combine
+import Foundation
+import VectorARCore
+
+enum GraphicsProfile: String, CaseIterable, Identifiable, Codable, Sendable {
+    case batterySaver, balanced, high
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .batterySaver: "Risparmio energetico"
+        case .balanced: "Bilanciato"
+        case .high: "Qualità elevata"
+        }
+    }
+}
+
+@MainActor
+final class GamePreferences: ObservableObject {
+    static let shared = GamePreferences()
+    private let defaults: UserDefaults
+
+    @Published var leftHanded: Bool { didSet { save(leftHanded, "leftHanded") } }
+    @Published var reduceEffects: Bool { didSet { save(reduceEffects, "reduceEffects") } }
+    @Published var hapticsEnabled: Bool { didSet { save(hapticsEnabled, "hapticsEnabled") } }
+    @Published var audioEnabled: Bool { didSet { save(audioEnabled, "audioEnabled") } }
+    @Published var spatialAudioEnabled: Bool { didSet { save(spatialAudioEnabled, "spatialAudioEnabled") } }
+    @Published var effectsVolume: Double { didSet { save(effectsVolume, "effectsVolume") } }
+    @Published var ambientVolume: Double { didSet { save(ambientVolume, "ambientVolume") } }
+    @Published var graphicsProfile: GraphicsProfile { didSet { save(graphicsProfile.rawValue, "graphicsProfile") } }
+    @Published var selectedWeapon: WeaponKind { didSet { save(selectedWeapon.rawValue, "selectedWeapon") } }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        leftHanded = defaults.object(forKey: "VectorAR.leftHanded") as? Bool ?? false
+        reduceEffects = defaults.object(forKey: "VectorAR.reduceEffects") as? Bool ?? false
+        hapticsEnabled = defaults.object(forKey: "VectorAR.hapticsEnabled") as? Bool ?? true
+        audioEnabled = defaults.object(forKey: "VectorAR.audioEnabled") as? Bool ?? true
+        spatialAudioEnabled = defaults.object(forKey: "VectorAR.spatialAudioEnabled") as? Bool ?? true
+        effectsVolume = min(1, max(0, defaults.object(forKey: "VectorAR.effectsVolume") as? Double ?? 0.7))
+        ambientVolume = min(1, max(0, defaults.object(forKey: "VectorAR.ambientVolume") as? Double ?? 0.25))
+        graphicsProfile = GraphicsProfile(rawValue: defaults.string(forKey: "VectorAR.graphicsProfile") ?? "") ?? .balanced
+        selectedWeapon = WeaponKind(rawValue: defaults.string(forKey: "VectorAR.selectedWeapon") ?? "") ?? .pulse
+    }
+
+    private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: "VectorAR.\(key)") }
+}

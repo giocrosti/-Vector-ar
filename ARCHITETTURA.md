@@ -40,6 +40,13 @@
 - `PracticeSession` coordina la partita single player e associa i droni logici a entità `ActiveDrone`. Gli spawn, i percorsi e i colpi usano le query sul motore precedente. La perdita del tracking sospende la partita e preserva la progressione.
 - `MatchHistory` conserva risultati e record sul dispositivo; i risultati sono modelli Codable e non richiedono rete.
 
+## Milestone 5
+
+- `DroneVisual` costruisce quattro modelli originali con geometrie RealityKit, materiali metallici, luci e rotori. L'anteprima del menu usa una scena non AR.
+- `GameEffects` visualizza fasci e impatti temporanei, con lunghezza ricavata da `ArenaCollision` e occlusione ambientale RealityKit. Lo snapshot HUD include direzione del drone, energia, calore, tempo e statistiche.
+- `SoundDesign` nel Core produce campioni originali ripetibili. `GameAudio` usa nodi AVFoundation riutilizzati e l'orientamento della fotocamera per l'audio 3D. `GameHaptics` riproduce pattern di breve durata.
+- `GamePreferences` salva equipaggiamento, volumi, audio spaziale, feedback aptico, comandi mancini e opzioni di riduzione degli effetti.
+
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.

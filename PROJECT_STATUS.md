@@ -1,5 +1,10 @@
 # Stato del progetto
 
+## Milestone 5 — in corso
+
+- Interfaccia single player, HUD adattivo, anteprima 3D del drone, modelli distinti, propulsori animati, effetti, audio spaziale e feedback aptico implementati. Impostazioni persistenti e controlli mancini.
+- Verifica automatica Core e build iOS ancora da eseguire. Profili grafici e diagnostica estesa saranno completati nella Milestone 7.
+
 ## Milestone 4 — completata (build e test automatici)
 
 - Implementate modalità Allenamento (statico/mobile), Sopravvivenza a ondate con boss e Time Attack, quattro difficoltà, quattro droni, blaster Pulse/Flux/Nova/Arc, ricarica e calore, bonus e cronologia locale. Movimento multidrone verificato e gestione della prima intersezione del tiro.

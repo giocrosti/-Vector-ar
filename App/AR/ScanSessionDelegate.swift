@@ -357,6 +357,16 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         }
     }
 
+    func traceVisualDistance(origin: SIMD3<Float>, direction: SIMD3<Float>, maxDistance: Float) async -> Float {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                guard canEvaluateArena else { continuation.resume(returning: 0); return }
+                continuation.resume(returning: ArenaCollision.visibleRayLength(origin: origin, direction: direction,
+                    maxDistance: maxDistance, meshes: collisionMeshes, grid: grid))
+            }
+        }
+    }
+
     func planTargetPath(from position: SIMD3<Float>, player: SIMD3<Float>, state: DroneState,
                         radius: Float, margin: Float, otherDrones: [DroneObstacle] = []) async -> [SIMD3<Float>]? {
         await withCheckedContinuation { continuation in

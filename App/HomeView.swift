@@ -2,28 +2,72 @@ import SwiftUI
 import VectorARCore
 
 struct HomeView: View {
+    private let graphite = Color(red: 0.035, green: 0.055, blue: 0.075)
+
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(red: 0.035, green: 0.055, blue: 0.07).ignoresSafeArea()
+                graphite.ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 26) {
-                        Image(systemName: "scope").font(.system(size: 48, weight: .light)).foregroundStyle(.cyan).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(ProjectIdentity.displayName).font(.system(.largeTitle, design: .monospaced, weight: .bold))
-                            Text("Prepara la tua arena").font(.title2.weight(.semibold))
-                            Text("Scansiona lo spazio con LiDAR per conoscere l’ambiente prima di giocare.").foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 22) {
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(ProjectIdentity.displayName)
+                                    .font(.system(size: 36, weight: .heavy, design: .monospaced))
+                                    .tracking(2)
+                                Text("Laser tag in realtà aumentata")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "scope").font(.system(size: 35, weight: .light)).foregroundStyle(.cyan)
+                                .accessibilityHidden(true)
                         }
-                        NavigationLink {
-                            SinglePlayerSetup()
-                        } label: {
-                            Label("Partita singola", systemImage: "play.fill").frame(maxWidth: .infinity).padding(.vertical, 8)
-                        }.buttonStyle(.borderedProminent).tint(.cyan).foregroundStyle(.black)
-                        NavigationLink("Cronologia partite") { MatchHistoryScreen() }
-                        Label("Prototipo tecnico · Gioco offline in sviluppo", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
-                    }.frame(maxWidth: 480, alignment: .leading).padding(28)
+
+                        DronePreview()
+                            .frame(height: 200)
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(alignment: .bottomLeading) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("SCOUT").font(.caption.monospaced().weight(.medium)).foregroundStyle(.cyan)
+                                    Text("Drone da ricognizione").font(.caption2).foregroundStyle(.secondary)
+                                }.padding(14)
+                            }
+                            .accessibilityLabel("Anteprima tridimensionale del drone Scout")
+
+                        NavigationLink { SinglePlayerSetup() } label: {
+                            HStack {
+                                Image(systemName: "play.fill").font(.title2)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Gioca").font(.title3.bold())
+                                    Text("Partita singola").font(.caption)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                            }.padding(18).foregroundStyle(graphite).background(.cyan, in: RoundedRectangle(cornerRadius: 15))
+                        }.buttonStyle(.plain)
+
+                        VStack(spacing: 10) {
+                            NavigationLink { EquipmentScreen() } label: { menuRow("Equipaggiamento", icon: "bolt.horizontal.circle") }
+                            NavigationLink { MatchHistoryScreen() } label: { menuRow("Statistiche", icon: "chart.bar.xaxis") }
+                            NavigationLink { SettingsScreen() } label: { menuRow("Impostazioni", icon: "slider.horizontal.3") }
+                        }.buttonStyle(.plain)
+
+                        Label("Gioco offline", systemImage: "checkmark.shield")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: 520, alignment: .leading).padding(24)
                 }
             }.navigationBarHidden(true)
         }.preferredColorScheme(.dark)
+    }
+
+    private func menuRow(_ title: String, icon: String) -> some View {
+        HStack(spacing: 15) {
+            Image(systemName: icon).foregroundStyle(.cyan).font(.title3).frame(width: 28)
+            Text(title).font(.headline).foregroundStyle(.white)
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+        }.padding(15)
+            .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.07), lineWidth: 1))
     }
 }

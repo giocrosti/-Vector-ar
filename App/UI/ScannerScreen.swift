@@ -13,10 +13,11 @@ struct ScannerScreen: View {
         ZStack(alignment: .bottom) {
             ScanCameraView(controller: controller).ignoresSafeArea()
             if controller.practice.active {
-                Image(systemName: "plus.circle")
-                    .font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+                if !controller.practice.finished {
+                    ReticleView(match: controller.practice)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+                }
                 PracticeHUD(controller: controller)
             } else {
             VStack(spacing: 10) {
@@ -60,6 +61,7 @@ struct ScannerScreen: View {
             }
         }
         .navigationTitle("Scansione LiDAR").navigationBarTitleDisplayMode(.inline)
+        .toolbar(controller.practice.active ? .hidden : .visible, for: .navigationBar)
         .sheet(isPresented: $showControls) { ScanControls(controller: controller) }
         .sheet(isPresented: $showDiagnostics) { ScanDiagnostics(controller: controller) }
         .onDisappear { controller.stopPractice(); controller.pause() }
@@ -70,6 +72,26 @@ struct ScannerScreen: View {
             }
             else if !paused { controller.resume() }
         }
+    }
+}
+
+private struct ReticleView: View {
+    let match: PracticeSnapshot
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2).frame(width: 32, height: 32)
+            Circle().fill(match.canFire ? Color.cyan : Color.white).frame(width: 4, height: 4)
+            ForEach(0..<4) { index in
+                Capsule().fill(match.canFire ? Color.cyan : Color.white.opacity(0.65))
+                    .frame(width: 2, height: 8).offset(y: -24).rotationEffect(.degrees(Double(index) * 90))
+            }
+            if match.charging {
+                Circle().trim(from: 0, to: match.chargeProgress)
+                    .stroke(Color.cyan, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).frame(width: 43, height: 43)
+            }
+        }.frame(width: 60, height: 60)
     }
 }
 

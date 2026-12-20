@@ -1,8 +1,8 @@
-﻿import SwiftUI
+import SwiftUI
 import VectorARCore
 
 struct SinglePlayerSetup: View {
-    @State private var config = MatchConfiguration()
+    @State private var config = MatchConfiguration(weapon: GamePreferences.shared.selectedWeapon)
     var body: some View {
         Form {
             Section("Partita") {
