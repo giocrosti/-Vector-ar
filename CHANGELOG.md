@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — Milestone 7 single player
+
+- Profili prestazionali adattivi, riduzione acquisizione in condizioni termiche o energetiche limitanti, aggiornamenti geometrici incrementali e recupero tracking.
+- Pool di entità ed effetti, dettaglio adattivo, diagnostica visuale selettiva e JSON di scansione e partita.
+- 7 nuovi XCTest Core e 3 test UI su iPhone 16 Pro simulato. Tutti i 68 test automatici superati, build iOS 18 arm64 e IPA unsigned verificati.
+- Milestone 6 multiplayer rinviata. La versione richiede verifica fisica e firma personale su iPhone.
+
 ## 0.6.0 — Milestone 5
 
 - Menu e HUD finalizzati per il single player, anteprima 3D, quattro modelli con propulsori animati e scudo Titan.

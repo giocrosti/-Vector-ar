@@ -4,12 +4,14 @@ Videogioco iOS originale di laser tag in realtà aumentata, progettato per iPhon
 
 ## Stato attuale
 
-Milestone 5 completata con i test automatici e la [build IPA unsigned 0.6.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50610975746). Include tre modalità single player, scansione LiDAR, quattro droni e blaster, collisioni, navigazione, HUD, effetti, audio spaziale e feedback aptico. Restano le prove di firma e funzionamento su iPhone e la Milestone 7 di ottimizzazione. Il multiplayer è rinviato.
+Implementazione single player completata fino alla Milestone 7. Sono passati tutti i 68 test automatici della [build 0.7.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50612611975), inclusi tre test UI su iPhone simulato. L'[IPA unsigned 0.7.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50612611975/artifacts/17360812091) è disponibile da firmare per le prove fisiche. Il multiplayer è rinviato su richiesta dell'utente.
+
+La versione comprende Allenamento, Sopravvivenza, Time Attack, quattro droni e blaster, scansione LiDAR, navigazione e collisioni, bonus, statistiche, effetti, audio spaziale, aptica, profili prestazionali e diagnostica. Per le limitazioni hardware e le prove necessarie consulta [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Ottenere l'IPA da Windows
 
 1. Apri la scheda [Actions](https://github.com/giocrosti/-Vector-ar/actions) del repository.
-2. Seleziona **Compila VECTOR AR unsigned**, poi **Run workflow** sul ramo `main`.
+2. Seleziona **Compila VECTOR AR unsigned**, poi **Run workflow** sul ramo `main`. Abilita `run_ui_tests` per includere i test sul simulatore.
 3. Attendi che il workflow termini con successo. Apri l'esecuzione e scarica l'artifact **VectorAR-unsigned**.
 4. Estrai `VectorAR-unsigned.ipa` dall'archivio scaricato. Per firmarlo e installarlo segui la [guida AltStore](GUIDA_ALTSTORE.md).
 

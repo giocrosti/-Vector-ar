@@ -1,10 +1,7 @@
-# Problemi noti
+# Problemi noti e verifiche aperte
 
-- La build iOS è stata verificata sul runner macOS. Su Windows sono disponibili i test Python e i controlli statici.
-- La firma personale e l'installazione del prototipo tramite AltStore Classic devono essere provate su un iPhone reale.
-- La scansione LiDAR è compilata e i test della griglia sono superati; mesh, soglie di copertura, tracking e rilocalizzazione richiedono verifica su iPhone reale.
-- Il wireframe di scansione usa i colori di profondità di RealityKit. Una visualizzazione dedicata per categorie di voxel è pianificata con la diagnostica estesa.
-- La prova di tiro della Milestone 2 è compilata e i test sintetici delle collisioni sono superati. Il comportamento reale su iPhone, la precisione dell'occlusione visiva e le soglie della scansione restano da verificare.
-- La navigazione autonoma e le modalità single player sono compilate e verificate con ambienti sintetici. Percorsi, prestazioni multidrone, difficoltà e feedback fisico richiedono prove iPhone.
-- Audio, haptics, anteprima e HUD della Milestone 5 sono compilati. Resa, posizione dei suoni ed ergonomia vanno verificate sul dispositivo.
-- Il multiplayer è rinviato su richiesta dell'utente.
+- La build iOS 0.7.0, tutti i test Core e i test UI di navigazione sul simulatore hanno esito positivo. La firma personale e l'installazione tramite AltStore Classic devono essere provate su un iPhone reale.
+- Non sono ancora disponibili misure su iPhone 15 Pro per precisione LiDAR, occlusione parziale, stabilità del tracking, rilocalizzazione, navigazione multidrone, 60 FPS e stato termico. Le soglie conservative possono impedire lo spawn quando lo spazio osservato è insufficiente; occorre completare la scansione o ridurre l'arena.
+- La resa di audio spaziale, aptica, modelli ed effetti e l'ergonomia dell'HUD richiedono le prove in `GUIDA_TEST.md`. Le metriche diagnostiche FPS misurano il flusso AR e non costituiscono un benchmark hardware del rendering.
+- La diagnostica grafica campiona localmente la griglia e la geometria per limitare il carico. Il JSON non include mappe o immagini dell'ambiente.
+- Il multiplayer è rinviato per decisione dell'utente.
