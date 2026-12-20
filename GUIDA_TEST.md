@@ -73,3 +73,11 @@ La regressione Core include i test sintetici 01–08, navigazione, punteggi, arm
 5. Attiva le singole opzioni di diagnostica, esporta un JSON dopo una partita e verifica che non contenga fotografie o mappe. In caso di problema condividi il log, la versione dell'app e una descrizione riproducibile.
 
 I test UI del simulatore verificano navigazione e gestione dell'hardware non supportato. Le prove LiDAR, firma e installazione personale, audio spaziale, feedback aptico e prestazioni reali restano separate.
+
+## Regressione 0.8.0 su iPhone
+
+1. Apri la scansione con il telefono in orizzontale in entrambi i versi. Verifica che il mirino coincida con il centro della camera.
+2. Avvia Time Attack o Sopravvivenza. Inquadra i droni in movimento e verifica fluidità, segnale arancione prima del fuoco, proiettili visibili, schivata laterale e arresto davanti a una parete.
+3. Prova Pulse (tocco), Flux (pressione continua), Nova (carica e rilascio) e Arc. Verifica il laser, il contatore, il caricatore vuoto, il feedback e l'indicatore di ricarica.
+4. Nei controlli della scansione aumenta il semilato da 3 a 6–10 m. Scansiona due stanze comunicanti e osserva che la scansione precedente resti disponibile. Verifica il movimento soltanto nei volumi osservati.
+5. Durante la prova esporta diagnostica e annota modello iPhone, profilo grafico, FPS e difetti riproducibili.

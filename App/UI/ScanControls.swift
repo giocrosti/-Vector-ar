@@ -15,7 +15,8 @@ struct ScanControls: View {
                 }
                 Section("Arena") {
                     Text("Semilato arena: \(controller.snapshot.arenaRadius, specifier: "%.1f") m")
-                    Slider(value: Binding(get: { Double(controller.snapshot.arenaRadius) }, set: { controller.setArenaRadius(Float($0)) }), in: 1.5...5, step: 0.5) { Text("Semilato arena") }
+                    Slider(value: Binding(get: { Double(controller.snapshot.arenaRadius) }, set: { controller.setArenaRadius(Float($0)) }), in: 1.5...10, step: 0.5) { Text("Semilato arena") }
+                    Text("Estendi l’arena per scansionare stanze collegate entro i confini.").font(.footnote).foregroundStyle(.secondary)
                     Button("Aggiungi barriera davanti a me") { controller.addBarrierInView() }
                     Button("Rimuovi barriere", role: .destructive) { controller.clearBarriers() }
                 }

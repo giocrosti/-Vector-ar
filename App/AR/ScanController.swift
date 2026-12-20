@@ -273,7 +273,7 @@ final class ScanController: ObservableObject {
 
     func setArenaRadius(_ meters: Float) {
         guard meters.isFinite else { return }
-        let radius = min(max(meters, 1.5), 5)
+        let radius = min(max(meters, 1.5), 10)
         guard snapshot.arenaRadius != radius else { return }
         stopPractice()
         snapshot.arenaRadius = radius

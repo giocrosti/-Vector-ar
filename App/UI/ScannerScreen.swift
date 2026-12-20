@@ -14,6 +14,9 @@ struct ScannerScreen: View {
             ScanCameraView(controller: controller).ignoresSafeArea()
             if controller.practice.active {
                 if !controller.practice.finished {
+                    WeaponFeedback(match: controller.practice)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                     ReticleView(match: controller.practice)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -69,7 +72,8 @@ struct ScannerScreen: View {
         .toolbar(controller.practice.active ? .hidden : .visible, for: .navigationBar)
         .sheet(isPresented: $showControls) { ScanControls(controller: controller) }
         .sheet(isPresented: $showDiagnostics) { ScanDiagnostics(controller: controller) }
-        .onDisappear { controller.stopPractice(); controller.pause() }
+        .onAppear { OrientationPolicy.set(.landscape) }
+        .onDisappear { controller.stopPractice(); controller.pause(); OrientationPolicy.set(.allButUpsideDown) }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 if controller.practice.active { controller.setPracticePaused(true) }
@@ -82,9 +86,13 @@ struct ScannerScreen: View {
 
 private struct ReticleView: View {
     let match: PracticeSnapshot
+    @State private var flash = false
 
     var body: some View {
         ZStack {
+            if flash {
+                Circle().stroke(.cyan.opacity(0.9), lineWidth: 3).frame(width: 56, height: 56)
+            }
             Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2).frame(width: 32, height: 32)
             Circle().fill(match.canFire ? Color.cyan : Color.white).frame(width: 4, height: 4)
             ForEach(0..<4) { index in
@@ -97,6 +105,12 @@ private struct ReticleView: View {
                     .rotationEffect(.degrees(-90)).frame(width: 43, height: 43)
             }
         }.frame(width: 60, height: 60)
+            .task(id: match.shotSequence) {
+                guard match.shotSequence > 0 else { return }
+                flash = true
+                try? await Task.sleep(for: .milliseconds(130))
+                if !Task.isCancelled { flash = false }
+            }
     }
 }
 

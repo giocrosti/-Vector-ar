@@ -8,6 +8,65 @@ public struct DroneObstacle: Sendable, Equatable {
     }
 }
 
+/// Render one certified move while the arena validates the next one.
+/// The caller certifies every segment from endPosition, including separation
+/// from other drones. An invalidated path must be stopped immediately.
+public struct DroneMotionTrack: Sendable {
+    private struct Move: Sendable {
+        let start: Point3
+        let end: Point3
+        let duration: Double
+    }
+
+    public private(set) var position: SIMD3<Float>
+    private var moves: [Move] = []
+    private var elapsed = 0.0
+
+    public init(position: SIMD3<Float>) {
+        self.position = position
+    }
+
+    public var endPosition: SIMD3<Float> { moves.last?.end ?? position }
+    public var pendingDuration: Float { Float(moves.reduce(-elapsed) { $0 + $1.duration }) }
+    public var canQueue: Bool { moves.count < 2 && endPosition.isFinitePoint }
+
+    @discardableResult
+    public mutating func enqueue(to: SIMD3<Float>, duration: Float) -> Bool {
+        guard canQueue, to.isFinitePoint, to != endPosition, duration.isFinite, duration > 0 else { return false }
+        let seconds = min(1, max(1.0 / 240, Double(duration)))
+        let move = Move(start: endPosition, end: to, duration: seconds)
+        moves.append(move)
+        return true
+    }
+
+    @discardableResult
+    public mutating func advance(deltaTime: Float) -> SIMD3<Float> {
+        guard deltaTime.isFinite, deltaTime > 0 else { return position }
+        elapsed += Double(deltaTime)
+        while let move = moves.first {
+            if elapsed < move.duration {
+                // Linear time preserves the steering velocity across ticks.
+                // Interpolate each leg separately so corners stay certified.
+                let start = SIMD3<Double>(move.start)
+                let delta = SIMD3<Double>(move.end) - start
+                position = Point3(start + delta * (elapsed / move.duration))
+                return position
+            }
+            position = move.end
+            elapsed -= move.duration
+            moves.removeFirst()
+        }
+        elapsed = 0
+        return position
+    }
+
+    public mutating func stop(at verifiedPosition: SIMD3<Float>? = nil) {
+        moves.removeAll(keepingCapacity: true)
+        elapsed = 0
+        if let verifiedPosition, verifiedPosition.isFinitePoint { position = verifiedPosition }
+    }
+}
+
 /// Kinematic steering toward a waypoint. The caller must certify each proposal
 /// against the latest arena geometry and stop the motion if that check fails.
 public struct DroneMotion: Sendable {

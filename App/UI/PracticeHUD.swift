@@ -26,8 +26,8 @@ struct PracticeHUD: View {
                     .ignoresSafeArea().allowsHitTesting(false)
             }
         }
-        .onChange(of: match.paused) { _, paused in if paused { pressing = false } }
-        .onChange(of: match.finished) { _, finished in if finished { pressing = false } }
+        .onChange(of: match.paused) { _, paused in if paused { stopFiring() } }
+        .onChange(of: match.finished) { _, finished in if finished { stopFiring() } }
         .onChange(of: match.playerEnergy) { previous, current in
             guard current < previous, !preferences.reduceEffects, !systemReduceMotion else { return }
             damageTask?.cancel()
@@ -37,7 +37,7 @@ struct PracticeHUD: View {
                 if !Task.isCancelled { withAnimation(.easeOut(duration: 0.18)) { damageBorder = false } }
             }
         }
-        .onDisappear { damageTask?.cancel() }
+        .onDisappear { stopFiring(); damageTask?.cancel() }
     }
 
     private var header: some View {
@@ -103,30 +103,29 @@ struct PracticeHUD: View {
                     .background(.black.opacity(0.45), in: Capsule())
             }
             HStack(alignment: .bottom, spacing: 12) {
-                if preferences.leftHanded { fireControl }
+                if preferences.leftHanded { weaponControls }
                 else { abilities }
                 Spacer(minLength: 10)
                 VStack(spacing: 3) {
+                    Text("\(match.ammo) / \(match.magazineCapacity)").font(.system(.title2, design: .monospaced, weight: .bold)).foregroundStyle(match.needsReload ? .orange : .white)
+                    Text(match.weaponMode.uppercased()).font(.caption2.bold())
+                    if match.attackWarning { Label(match.incomingShots > 0 ? "COLPI IN ARRIVO" : "ATTACCO IMMINENTE", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.caption.bold()) }
+                    if match.needsReload && match.reloadRemaining <= 0 { Text("CARICATORE VUOTO").foregroundStyle(.orange).font(.caption.bold()) }
+                    if match.reloadRemaining > 0 { ProgressView(value: match.reloadProgress).tint(.cyan); Text("Ricarica \(match.reloadRemaining, specifier: "%.1f") s").font(.caption) }
                     Text("PRECISIONE \(Int(match.accuracy * 100))%").font(.caption2.monospaced().weight(.medium))
                     if match.combo > 1 { Text("COMBO ×\(match.combo)").font(.caption.weight(.bold)).foregroundStyle(.cyan) }
                     if match.charging { ProgressView(value: match.chargeProgress).tint(.cyan).accessibilityLabel("Carica Nova") }
                     if match.overheated { Text("Surriscaldato").font(.caption2).foregroundStyle(.orange) }
-                    if match.reloadRemaining > 0 { Text("Ricarica").font(.caption2).foregroundStyle(.cyan) }
                 }.padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
                 Spacer(minLength: 10)
                 if preferences.leftHanded { abilities }
-                else { fireControl }
+                else { weaponControls }
             }
         }
     }
 
     private var abilities: some View {
         VStack(spacing: 8) {
-            Button { controller.reloadWeapon() } label: {
-                Label("Ricarica", systemImage: "arrow.clockwise").font(.caption.weight(.medium))
-                    .padding(.horizontal, 8).padding(.vertical, 6)
-            }.buttonStyle(.borderedProminent).tint(.black.opacity(0.65))
-                .disabled(match.paused || match.reloadRemaining > 0)
             Button { controller.activateBonus() } label: {
                 Label(match.bonusName ?? "Bonus", systemImage: "bolt.shield").font(.caption.weight(.medium))
                     .padding(.horizontal, 8).padding(.vertical, 6)
@@ -134,15 +133,38 @@ struct PracticeHUD: View {
         }
     }
 
+    private var weaponControls: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            if !preferences.leftHanded { reloadControl }
+            fireControl
+            if preferences.leftHanded { reloadControl }
+        }
+    }
+
+    private var reloadControl: some View {
+        Button { controller.reloadWeapon() } label: {
+            VStack(spacing: 3) {
+                Image(systemName: "arrow.clockwise").font(.title2.bold())
+                Text("RICARICA").font(.caption2.bold())
+            }.frame(width: 72, height: 72)
+        }.buttonStyle(.borderedProminent).tint(.black.opacity(0.75))
+            .disabled(match.paused || match.reloadRemaining > 0)
+    }
+
+    private func stopFiring() {
+        if pressing { pressing = false; controller.endFire() }
+    }
     private var fireControl: some View {
         VStack(spacing: 3) {
             Image(systemName: "scope").font(.title2.weight(.medium))
             Text("SPARA").font(.caption2.weight(.heavy))
         }
-        .frame(width: 82, height: 82)
+        .frame(width: 96, height: 96)
         .foregroundStyle(.black)
         .background(match.canFire ? Color.cyan : Color.gray, in: Circle())
         .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 2).padding(5))
+        .scaleEffect(pressing ? 0.9 : 1)
+        .animation(.easeOut(duration: 0.1), value: pressing)
         .contentShape(Circle())
         .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
             if !pressing && match.canFire { pressing = true; controller.beginFire() }

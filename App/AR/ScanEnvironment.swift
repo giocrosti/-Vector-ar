@@ -78,7 +78,7 @@ struct ScanEnvironment: Codable, Sendable {
     static func read() throws -> ScanEnvironment {
         guard let data = try? Data(contentsOf: file),
               let saved = try? PropertyListDecoder().decode(Self.self, from: data),
-              (1.5...5).contains(saved.radius),
+              (1.5...10).contains(saved.radius),
               saved.barriers.allSatisfy({ $0.yaw.isFinite && simd_length($0.position).isFinite })
         else { throw ScanStorageError.invalid }
         return saved

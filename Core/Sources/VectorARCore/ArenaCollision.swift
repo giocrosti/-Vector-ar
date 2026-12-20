@@ -92,6 +92,77 @@ public enum ShotResult: String, Sendable, Equatable {
     case hit, blocked, miss
 }
 
+/// A straight, non-homing flight. Proposing the next point never moves the
+/// projectile, so a delayed or discarded geometry result cannot advance it.
+public struct ProjectileFlight: Sendable {
+    public private(set) var position: SIMD3<Float>
+    public let speed: Float
+    public let radius: Float
+    private let origin: Vector
+    private let axis: Vector
+    private let range: Double
+    private var traveled = 0.0
+
+    public init?(origin: SIMD3<Float>, direction: SIMD3<Float>, speed: Float, maxDistance: Float, radius: Float) {
+        guard origin.isFinitePoint, let axis = unit(direction), speed.isFinite, speed > 0,
+              maxDistance.isFinite, maxDistance > 0, radius.isFinite, radius > 0 else { return nil }
+        let end = Point3(Vector(origin) + axis * Double(maxDistance))
+        guard end.isFinitePoint, end != origin else { return nil }
+        self.origin = Vector(origin)
+        self.axis = axis
+        self.range = Double(maxDistance)
+        self.position = origin
+        self.speed = speed
+        self.radius = radius
+    }
+
+    public var direction: SIMD3<Float> { Point3(axis) }
+    public var remainingDistance: Float { Float(range - traveled) }
+    public var isFinished: Bool { traveled >= range }
+
+    public func nextPosition(deltaTime: Float) -> SIMD3<Float>? {
+        guard !isFinished, deltaTime.isFinite, deltaTime > 0 else { return nil }
+        let distance = min(range, traveled + Double(speed) * Double(deltaTime))
+        return Point3(origin + axis * distance)
+    }
+
+    /// Commit only a verified point ahead on the launch ray, within range.
+    @discardableResult
+    public mutating func advance(to point: SIMD3<Float>) -> Bool {
+        guard !isFinished, point.isFinitePoint, point != position else { return false }
+        let offset = Vector(point) - origin
+        let distance = dot(offset, axis)
+        // Allow sub-millimeter rounding from the world-space Float endpoint.
+        guard distance > traveled, distance <= range + 0.00001,
+              squared(offset - axis * distance) <= 1e-10 else { return false }
+        let end = Point3(origin + axis * range)
+        if point == end || distance >= range {
+            position = end
+            traveled = range
+        } else {
+            position = point
+            traveled = distance
+        }
+        return true
+    }
+}
+
+public enum ProjectileCollision {
+    /// Endpoints describe the same time interval. For a clipped flight,
+    /// shorten the player's motion to the same fraction of the interval.
+    public static func intersectsPlayer(
+        from: SIMD3<Float>, to: SIMD3<Float>, projectileRadius: Float,
+        playerFrom: SIMD3<Float>, playerTo: SIMD3<Float>, playerRadius: Float
+    ) -> Bool {
+        guard from.isFinitePoint, to.isFinitePoint, playerFrom.isFinitePoint, playerTo.isFinitePoint,
+              projectileRadius.isFinite, projectileRadius > 0, playerRadius.isFinite, playerRadius > 0
+        else { return false }
+        let relative = Segment(start: Vector(from) - Vector(playerFrom), end: Vector(to) - Vector(playerTo))
+        let radius = Double(projectileRadius) + Double(playerRadius)
+        return relative.squaredDistance(to: .zero) <= radius * radius
+    }
+}
+
 public enum ArenaCollision {
     /// All distances and radii are meters. Directions need not be normalized.
     /// Being inside the solid sphere counts as immediate contact.
@@ -149,6 +220,31 @@ public enum ArenaCollision {
         let padding = radius + margin
         return grid.isFreeSweep(from: from, to: to, radius: padding)
             && clear(from: from, to: to, radius: padding, meshes: meshes)
+    }
+
+    /// Return the longest tested free prefix in meters. Unlike a beam, the
+    /// entire projectile must clear triangle edges, solids and unknown voxels.
+    public static func projectileTravelDistance(
+        from: SIMD3<Float>, to: SIMD3<Float>, radius: Float,
+        meshes: [CollisionMesh], grid: ScanOccupancyGrid
+    ) -> Float {
+        guard from.isFinitePoint, to.isFinitePoint, radius.isFinite, radius > 0 else { return 0 }
+        let delta = Vector(to) - Vector(from)
+        let length = squared(delta).squareRoot()
+        guard length > 0, Float(length).isFinite else { return 0 }
+        func clearTo(_ point: Point3) -> Bool {
+            canMove(from: from, to: point, radius: radius, margin: 0, meshes: meshes, grid: grid)
+        }
+        if clearTo(to) { return Float(length) }
+        guard clearTo(from) else { return 0 }
+        var low = 0.0
+        var high = 1.0
+        for _ in 0..<12 {
+            let t = (low + high) / 2
+            if clearTo(Point3(Vector(from) + delta * t)) { low = t }
+            else { high = t }
+        }
+        return Float(length * low)
     }
 
     /// Radius in meters of a verified free sphere around the point. Binary

@@ -4,6 +4,52 @@ import VectorARCore
 final class DroneMotionTests: XCTestCase {
     private typealias P = SIMD3<Float>
 
+    func testTrackPreservesCertifiedCornerAndDoesNotExtrapolate() {
+        var track = DroneMotionTrack(position: .zero)
+        XCTAssertTrue(track.enqueue(to: P(1, 0, 0), duration: 0.25))
+        XCTAssertEqual(track.advance(deltaTime: 0.125), P(0.5, 0, 0))
+        XCTAssertTrue(track.enqueue(to: P(1, 1, 0), duration: 0.25))
+        XCTAssertEqual(track.endPosition, P(1, 1, 0))
+        XCTAssertEqual(track.pendingDuration, 0.375)
+        XCTAssertFalse(track.canQueue)
+        XCTAssertFalse(track.enqueue(to: P(2, 2, 0), duration: 0.25))
+        XCTAssertEqual(track.advance(deltaTime: 0.25), P(1, 0.5, 0))
+        XCTAssertTrue(track.canQueue)
+        XCTAssertEqual(track.advance(deltaTime: 10), P(1, 1, 0))
+        XCTAssertEqual(track.pendingDuration, 0)
+        XCTAssertEqual(track.advance(deltaTime: 1), P(1, 1, 0))
+    }
+
+    func testTrackHasConstantSpeedAtDifferentFrameRates() {
+        for fps in [30, 60, 120] {
+            var track = DroneMotionTrack(position: .zero)
+            track.enqueue(to: P(0.1, 0, 0), duration: 0.1)
+            track.enqueue(to: P(0.2, 0, 0), duration: 0.1)
+            for frame in 1...(fps / 5) {
+                let p = track.advance(deltaTime: 1 / Float(fps))
+                XCTAssertEqual(p.x, Float(frame) / Float(fps), accuracy: 1e-6)
+            }
+        }
+    }
+
+    func testTrackRejectsInvalidInputAndDropsBothLegsOnStop() {
+        var track = DroneMotionTrack(position: .zero)
+        let goal = P(1, 0, 0)
+        XCTAssertFalse(track.enqueue(to: goal, duration: .nan))
+        XCTAssertFalse(track.enqueue(to: goal, duration: 0))
+        XCTAssertFalse(track.enqueue(to: P(.nan, 0, 0), duration: 0.1))
+        XCTAssertTrue(track.enqueue(to: goal, duration: 100))
+        XCTAssertEqual(track.pendingDuration, 1)
+        XCTAssertTrue(track.enqueue(to: goal * 2, duration: 0.1))
+        XCTAssertEqual(track.advance(deltaTime: .infinity), .zero)
+        let partial = track.advance(deltaTime: 0.5)
+        track.stop()
+        XCTAssertEqual(track.endPosition, partial)
+        XCTAssertEqual(track.advance(deltaTime: 2), partial)
+        track.stop(at: .zero)
+        XCTAssertEqual(track.position, .zero)
+    }
+
     func testAcceleratesBrakesAndArrivesWithoutOvershoot() {
         var motion = DroneMotion()
         let goal = P(10, 0, 0)

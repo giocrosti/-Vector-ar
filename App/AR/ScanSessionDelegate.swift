@@ -53,11 +53,10 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             status.isReady = false
             if radius != status.arenaRadius {
                 status.arenaRadius = radius
-                grid = Self.makeGrid(radius: radius)
+                grid = grid.resized(halfExtent: SIMD3(radius, 1.8, radius))
                 for mesh in meshes.values {
                     for point in mesh.vertices { grid.markOccupied(at: point) }
                 }
-                observedAngles.removeAll()
                 lastDepth = -.infinity
             }
             status.barrierCount = barriers.count
@@ -311,7 +310,7 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             status.instruction = "Scansiona le pareti."
         } else if !status.unobservedSectors.isEmpty {
             status.instruction = "Ruota lentamente l’iPhone e inquadra gli angoli della stanza."
-        } else if status.triangleCount < 100 || status.freeVolume < 3 || status.coverage < 0.05 {
+        } else if status.triangleCount < 100 || status.freeVolume < 3 || status.coverage < min(0.05, 6 / (4 * pow(Double(status.arenaRadius), 2) * 3.6)) {
             status.instruction = "Completa la scansione delle zone senza mesh."
         } else {
             status.isReady = true
@@ -377,6 +376,35 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
                 continuation.resume(returning: canEvaluateArena && ArenaCollision.canMove(
                     from: from, to: to, radius: radius, margin: margin, meshes: collisionMeshes, grid: grid
                 ))
+            }
+        }
+    }
+
+    func observeDrone(position: SIMD3<Float>, approvedEnd: SIMD3<Float>, camera: SIMD3<Float>,
+                      radius: Float, margin: Float) async -> DroneEnvironmentObservation {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                guard canEvaluateArena else {
+                    continuation.resume(returning: DroneEnvironmentObservation(available: false, currentClear: false, motionClear: false, lineOfSight: false))
+                    return
+                }
+                let colliders = collisionMeshes
+                let currentClear = ArenaCollision.canMove(from: position, to: position, radius: radius, margin: margin, meshes: colliders, grid: grid)
+                let moving = simd_distance(position, approvedEnd) > 0.002
+                let motionClear = currentClear && (!moving || ArenaCollision.canMove(from: position, to: approvedEnd, radius: radius, margin: margin, meshes: colliders, grid: grid))
+                let line = currentClear && ArenaCollision.shot(origin: position, direction: camera - position,
+                    targetCenter: camera, targetRadius: 0.18, meshes: colliders, grid: grid, maxDistance: 5) == .hit
+                continuation.resume(returning: DroneEnvironmentObservation(available: true, currentClear: currentClear, motionClear: motionClear, lineOfSight: line))
+            }
+        }
+    }
+
+    func approveProjectile(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float) async -> Float? {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                guard canEvaluateArena else { continuation.resume(returning: nil); return }
+                continuation.resume(returning: ArenaCollision.projectileTravelDistance(from: from, to: to,
+                    radius: radius, meshes: collisionMeshes, grid: grid))
             }
         }
     }

@@ -1,6 +1,12 @@
 # Stato del progetto
 
-## VECTOR AR 0.7.0 — single player, build verificata
+## VECTOR AR 0.8.0 — correzioni dopo prova iPhone
+
+- Riscontri 0.7.0: installazione e scansione riuscite; movimento a scatti, colpi invisibili, HUD poco ergonomico e arena percepita come limitata a una stanza.
+- Implementati movimento interpolato, proiettili schivabili con preavviso, effetti di sparo e ricarica, contatore munizioni, comandi orizzontali e arena estendibile a stanze collegate.
+- Test locali Python: 7 superati. Compilazione iOS, regressione Core e verifica IPA 0.8.0 da completare su macOS. Qualità del gameplay e scansione multistanza da provare su iPhone.
+
+## Milestone single player completate (0.7.0)
 
 | Milestone | Esito |
 | --- | --- |
@@ -28,6 +34,6 @@
 
 ### Verifiche fisiche ancora necessarie
 
-Firma e installazione tramite AltStore Classic, scanning e rilocalizzazione su iPhone 15 Pro, spawn e collisioni in stanze reali, resa dell'occlusione parziale, più droni, audio/aptica, HUD e misurazione di FPS/temperatura. Le soglie sono conservative e possono richiedere più scansione o un'arena più piccola. Seguire `GUIDA_TEST.md` ed esportare la diagnostica in caso di problemi.
+Rilocalizzazione e scansione multistanza su iPhone 15 Pro, spawn e collisioni in stanze reali, resa dell'occlusione parziale, più droni, audio/aptica, HUD e misurazione di FPS/temperatura. Le soglie sono conservative e possono richiedere più scansione o un'arena più piccola. Seguire `GUIDA_TEST.md` ed esportare la diagnostica in caso di problemi.
 
-Prossimo obiettivo: validazione fisica e correzioni dei difetti riscontrati; multiplayer in una sessione futura.
+Prossimo obiettivo: validazione fisica della 0.8.0. Multiplayer in una sessione futura.

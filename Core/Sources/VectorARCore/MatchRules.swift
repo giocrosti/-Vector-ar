@@ -127,13 +127,22 @@ public struct MatchRules: Sendable {
     }
 
     public var canBeginCharge: Bool { weaponReady && configuration.weapon == .nova && !isCharging }
+    /// Energy left over after the last whole shot cannot fire another round.
+    public var ammoRemaining: Int { Int(weaponEnergy / configuration.weapon.configuration.energyCost) }
+    public var magazineCapacity: Int { Int(100 / configuration.weapon.configuration.energyCost) }
+    public var needsReload: Bool { ammoRemaining == 0 }
+    public var reloadProgress: Float {
+        guard reloadRemaining > 0 else { return 1 }
+        return max(0, 1 - reloadRemaining / configuration.weapon.configuration.reloadDuration)
+    }
+
     public var canFire: Bool {
         weaponReady && (configuration.weapon != .nova || charge >= 100)
     }
 
     private var weaponReady: Bool {
         !isFinished && !shotPending && cooldownRemaining == 0 && reloadRemaining == 0 && !isOverheated &&
-            weaponEnergy >= configuration.weapon.configuration.energyCost
+            !needsReload
     }
 
     private var waveDroneCount: Int { min(24, wave + 2) }
@@ -231,7 +240,7 @@ public struct MatchRules: Sendable {
         heat = min(100, heat + weapon.heatPerShot)
         if heat >= 100 { isOverheated = true }
         cancelCharge()
-        if weaponEnergy < weapon.energyCost { reloadRemaining = weapon.reloadDuration }
+        if needsReload { reloadRemaining = weapon.reloadDuration }
         return true
     }
 
@@ -291,9 +300,17 @@ public struct MatchRules: Sendable {
     @discardableResult
     public mutating func receiveAttack(from id: Int) -> Bool {
         guard !isFinished, !attacksDisabled, let drone = drone(id: id) else { return false }
-        let absorbed = min(playerShield, drone.attackDamage)
+        return applyProjectileDamage(drone.attackDamage)
+    }
+
+    /// The caller checks attacksDisabled at launch. A confirmed impact uses
+    /// launch damage even if the source was disabled or destroyed in flight.
+    @discardableResult
+    public mutating func applyProjectileDamage(_ damage: Float) -> Bool {
+        guard !isFinished, configuration.mode != .training, damage.isFinite, damage > 0 else { return false }
+        let absorbed = min(playerShield, damage)
         playerShield -= absorbed
-        playerHealth = max(0, playerHealth - (drone.attackDamage - absorbed))
+        playerHealth = max(0, playerHealth - (damage - absorbed))
         if playerHealth == 0 { finish(reason: .defeated) }
         return true
     }

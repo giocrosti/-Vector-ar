@@ -3,6 +3,65 @@ import XCTest
 @testable import VectorARCore
 
 final class MatchRulesTests: XCTestCase {
+    func testAmmoCountsWholeShotsAndReloadProgressPauses() {
+        let capacities: [WeaponKind: Int] = [.pulse: 10, .flux: 20, .nova: 3, .arc: 6]
+        for (weapon, capacity) in capacities {
+            var rules = MatchRules(configuration: MatchConfiguration(weapon: weapon))
+            XCTAssertEqual(rules.magazineCapacity, capacity)
+            XCTAssertEqual(rules.reloadProgress, 1)
+            for remaining in (1...capacity).reversed() {
+                rules.update(deltaTime: 5)
+                if weapon == .nova {
+                    rules.beginCharge()
+                    rules.update(deltaTime: weapon.configuration.chargeDuration)
+                }
+                XCTAssertEqual(rules.ammoRemaining, remaining)
+                XCTAssertFalse(rules.needsReload)
+                XCTAssertTrue(rules.fire())
+                rules.resolveShot(.miss)
+            }
+            XCTAssertTrue(rules.needsReload)
+            XCTAssertEqual(rules.ammoRemaining, 0)
+            XCTAssertEqual(rules.reloadProgress, 0)
+            let half = weapon.configuration.reloadDuration / 2
+            rules.update(deltaTime: half)
+            rules.update(deltaTime: 5, active: false)
+            XCTAssertEqual(rules.reloadProgress, 0.5, accuracy: 1e-6)
+            rules.update(deltaTime: half)
+            XCTAssertEqual(rules.ammoRemaining, capacity)
+            XCTAssertEqual(rules.reloadProgress, 1)
+            XCTAssertFalse(rules.needsReload)
+        }
+    }
+
+    func testImpactSurvivesSourceDestructionButUsesCurrentShield() throws {
+        var rules = MatchRules(configuration: MatchConfiguration(mode: .survival))
+        let source = try XCTUnwrap(rules.spawnDrone())
+        try eliminate(source, in: &rules)
+        rules.applyBonus(.disable)
+        XCTAssertTrue(rules.attacksDisabled)
+        XCTAssertTrue(rules.applyProjectileDamage(source.attackDamage))
+        XCTAssertEqual(rules.playerHealth, 100 - source.attackDamage)
+        rules.applyBonus(.shield)
+        XCTAssertTrue(rules.applyProjectileDamage(110))
+        XCTAssertEqual(rules.playerShield, 0)
+        XCTAssertEqual(rules.playerHealth, 90 - source.attackDamage)
+        XCTAssertTrue(rules.applyProjectileDamage(100))
+        XCTAssertEqual(rules.endReason, .defeated)
+        XCTAssertFalse(rules.applyProjectileDamage(1))
+    }
+
+    func testInvalidAndTrainingImpactsDoNoDamage() {
+        var training = MatchRules()
+        XCTAssertFalse(training.applyProjectileDamage(100))
+        XCTAssertEqual(training.playerHealth, 100)
+        var rules = MatchRules(configuration: MatchConfiguration(mode: .timeAttack))
+        for damage: Float in [0, -1, .nan, .infinity] {
+            XCTAssertFalse(rules.applyProjectileDamage(damage))
+        }
+        XCTAssertEqual(rules.playerHealth, 100)
+    }
+
     func testTimeAttackDurationAndPausedClock() {
         for duration in [60, 120, 180] {
             var match = MatchRules(configuration: MatchConfiguration(mode: .timeAttack, timeLimit: duration))

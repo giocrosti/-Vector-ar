@@ -2,6 +2,31 @@ import XCTest
 import VectorARCore
 
 final class ScanOccupancyGridTests: XCTestCase {
+    func testResizePreservesWorldEvidenceAndLeavesNewSpaceUnknown() {
+        var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(2, 2, 2))
+        grid.observe(camera: SIMD3(-1.9, 0, 0), surface: SIMD3(1.6, 0, 0))
+        grid.markOccupied(at: SIMD3(-1, 0, 0))
+        let expanded = grid.resized(halfExtent: SIMD3(10, 2, 10))
+        XCTAssertEqual(expanded.resolution, 0.5)
+        XCTAssertEqual(expanded.summary.freeCells, grid.summary.freeCells)
+        XCTAssertEqual(expanded.summary.occupiedCells, grid.summary.occupiedCells)
+        XCTAssertEqual(expanded.summary.totalCells, 40 * 8 * 40)
+        XCTAssertEqual(expanded.state(at: SIMD3(1.6, 0, 0)), .occupied)
+        XCTAssertEqual(expanded.state(at: SIMD3(0.1, 0, 0)), .free)
+        XCTAssertEqual(expanded.state(at: SIMD3(3, 0, 0)), .unknown)
+        XCTAssertFalse(expanded.isFreeSweep(from: .zero, to: SIMD3(0, 0, 3), radius: 0))
+
+        let cropped = expanded.resized(halfExtent: SIMD3(1, 2, 1))
+        XCTAssertEqual(cropped.summary.totalCells, 4 * 8 * 4)
+        XCTAssertEqual(cropped.summary.freeCells, 3)
+        XCTAssertEqual(cropped.summary.occupiedCells, 1)
+        XCTAssertEqual(cropped.state(at: SIMD3(-1, 0, 0)), .occupied)
+        let restored = cropped.resized(halfExtent: SIMD3(2, 2, 2))
+        XCTAssertEqual(restored.state(at: SIMD3(1.6, 0, 0)), .unknown)
+        XCTAssertEqual(restored.state(at: SIMD3(-1.1, 0, 0)), .unknown)
+        XCTAssertEqual(grid.state(at: SIMD3(-1.1, 0, 0)), .free)
+    }
+
     func testUnobservedSpaceIsUnknown() {
         let grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(2, 2, 2))
         XCTAssertEqual(grid.state(at: SIMD3(1, 0, 0)), .unknown)

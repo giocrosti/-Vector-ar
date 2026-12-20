@@ -32,6 +32,47 @@ final class ArenaCollisionTests: XCTestCase {
                             meshes: obstacles, grid: grid, maxDistance: 4)
     }
 
+    func testProjectileStopsBeforeWallAndUnknownSpace() {
+        let grid = corridor()
+        let end = P(0, 0, 4)
+        XCTAssertEqual(ArenaCollision.projectileTravelDistance(from: .zero, to: end, radius: 0.035,
+            meshes: [], grid: grid), 4, accuracy: 0.001)
+        let allowed = ArenaCollision.projectileTravelDistance(from: .zero, to: end, radius: 0.035,
+            meshes: [wall(2)], grid: grid)
+        XCTAssertGreaterThan(allowed, 1.8)
+        XCTAssertLessThan(allowed, 1.965)
+        let unknown = ScanOccupancyGrid(resolution: 0.25, halfExtent: P(2, 2, 5))
+        XCTAssertEqual(ArenaCollision.projectileTravelDistance(from: .zero, to: end, radius: 0.035,
+            meshes: [], grid: unknown), 0)
+    }
+
+    func testProjectileCrossingAndDodgeUseSynchronizedTime() {
+        let start = P(0, 0, 0)
+        let end = P(0, 0, 2)
+        func hits(_ playerStart: P, _ playerEnd: P) -> Bool {
+            ProjectileCollision.intersectsPlayer(from: start, to: end, projectileRadius: 0.035,
+                playerFrom: playerStart, playerTo: playerEnd, playerRadius: 0.18)
+        }
+        XCTAssertTrue(hits(P(0, 0, 1), P(0, 0, 1)))
+        XCTAssertTrue(hits(P(-1, 0, 1), P(1, 0, 1)))
+        XCTAssertFalse(hits(P(0, 0, 1), P(1, 0, 1)))
+        XCTAssertFalse(hits(P(1, 0, 1), P(1, 0, 1)))
+    }
+
+    func testProjectileFlightKeepsLaunchDirectionAndRange() throws {
+        var flight = try XCTUnwrap(ProjectileFlight(origin: .zero, direction: P(0, 0, 2),
+            speed: 2, maxDistance: 1, radius: 0.035))
+        let first = try XCTUnwrap(flight.nextPosition(deltaTime: 0.2))
+        XCTAssertEqual(first.z, 0.4, accuracy: 0.0001)
+        XCTAssertFalse(flight.advance(to: P(0.5, 0, 0.4)))
+        XCTAssertTrue(flight.advance(to: first))
+        XCTAssertEqual(flight.remainingDistance, 0.6, accuracy: 0.0001)
+        let last = try XCTUnwrap(flight.nextPosition(deltaTime: 1))
+        XCTAssertEqual(last.z, 1, accuracy: 0.0001)
+        XCTAssertTrue(flight.advance(to: last))
+        XCTAssertTrue(flight.isFinished)
+    }
+
     func testRaySphereNormalizesDirectionAndClipsRange() throws {
         let center = P(0, 0, 2)
         func distance(_ origin: P, _ direction: P, _ limit: Float = 5) -> Float? {

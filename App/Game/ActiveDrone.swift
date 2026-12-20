@@ -1,5 +1,6 @@
 import Foundation
 import RealityKit
+import UIKit
 import simd
 import VectorARCore
 
@@ -10,25 +11,63 @@ final class ActiveDrone {
     let radius: Float
     let anchor: AnchorEntity
     let model: Entity
-    var position: SIMD3<Float>
+    private var track: DroneMotionTrack
+    var position: SIMD3<Float> { track.position }
+    var motionEnd: SIMD3<Float> { track.endPosition }
+    var canQueueMotion: Bool { track.canQueue && track.pendingDuration < 0.18 }
     var autonomy = DroneAutonomy()
     var isPlanning = false
     var visible = true
+    var attackDeadline: Double?
+    private var warningStart = 0.0
+    private let warning = ModelEntity(mesh: .generateSphere(radius: 0.032), materials: [UnlitMaterial(color: .systemOrange)])
 
     init(logical: MatchDrone, position: SIMD3<Float>, view: ARView) {
         id = logical.id
         kind = logical.kind
         radius = logical.radius
-        self.position = position
+        track = DroneMotionTrack(position: position)
         anchor = AnchorEntity(world: SIMD3<Float>.zero)
         model = DroneVisual.make(logical.kind)
         anchor.addChild(model)
         view.scene.addAnchor(anchor)
         model.setPosition(position, relativeTo: nil)
+        warning.position = [0, 0, -logical.radius * 0.72]
+        warning.isEnabled = false
+        model.addChild(warning)
         autonomy.updateHealth(logical.health / max(1, logical.maxHealth))
     }
 
     func remove() { anchor.removeFromParent() }
+
+    func queueMotion(to position: SIMD3<Float>, duration: Float) -> Bool {
+        track.enqueue(to: position, duration: duration)
+    }
+
+    func stopMotion() { track.stop() }
+
+    func beginAttack(at now: Double, duration: Double) {
+        guard attackDeadline == nil else { return }
+        warningStart = now
+        attackDeadline = now + duration
+        warning.isEnabled = true
+    }
+
+    func clearAttack() {
+        attackDeadline = nil
+        warning.isEnabled = false
+    }
+
+    func renderFrame(deltaTime: Float, camera: SIMD3<Float>, elapsed: Float, now: Double, detailed: Bool, reduced: Bool) {
+        let previous = position
+        _ = track.advance(deltaTime: deltaTime)
+        orient(toward: camera, previous: previous, deltaTime: deltaTime)
+        DroneVisual.animate(model, elapsed: elapsed, reduceEffects: reduced || !detailed)
+        if let deadline = attackDeadline {
+            let progress = Float(min(1, max(0, (now - warningStart) / max(0.01, deadline - warningStart))))
+            warning.scale = SIMD3(repeating: (reduced ? 1 : 0.9 + progress * 0.9))
+        }
+    }
 
     func updateVisibility(camouflaged: Bool) {
         visible = !camouflaged
@@ -43,9 +82,9 @@ final class ActiveDrone {
         let yaw = atan2(-axis.x, -axis.z)
         let sideways = SIMD3<Float>(-axis.z, 0, axis.x)
         let travel = simd_dot(position - previous, sideways) / max(0.02, deltaTime)
-        let roll = max(-0.2, min(0.2, travel * 0.25))
+        let roll = max(-0.25, min(0.25, travel * 0.32))
         let desired = simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1))
-        model.orientation = simd_slerp(model.orientation, desired, min(1, deltaTime * 6))
+        model.orientation = simd_slerp(model.orientation, desired, 1 - exp(-deltaTime * 7))
     }
 
     var label: String {

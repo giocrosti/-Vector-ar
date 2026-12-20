@@ -27,6 +27,14 @@ struct PracticeSnapshot: Equatable {
     var modeName = "Allenamento"
     var isSurvival = false
     var reloadRemaining: Float = 0
+    var ammo = 0
+    var magazineCapacity = 0
+    var reloadProgress = 1.0
+    var needsReload = false
+    var shotSequence = 0
+    var incomingShots = 0
+    var attackWarning = false
+    var weaponMode = "Tiro singolo"
     var overheated = false
     var bonusName: String?
     var canUseBonus = false
@@ -57,6 +65,11 @@ final class PracticeSession {
     private weak var view: ARView?
     private var worker: ScanSessionDelegate?
     private var loop: Task<Void, Never>?
+    private var renderLoop: Task<Void, Never>?
+    private var lastRenderTime = 0.0
+    private var previousPlayerPosition: SIMD3<Float>?
+    private var projectiles: [Int: EnemyProjectile] = [:]
+    private var nextProjectileID = 0
     private var drones: [Int: ActiveDrone] = [:]
     private var epoch = 0
     private var nextSpawnTime = 0.0
@@ -95,6 +108,16 @@ final class PracticeSession {
         nextSpawnTime = 0
         lastTickTime = ProcessInfo.processInfo.systemUptime
         publish()
+        lastRenderTime = lastTickTime
+        previousPlayerPosition = nil
+        nextProjectileID = 0
+        renderLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                guard self != nil else { return }
+                self?.renderFrame()
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard self != nil else { return }
@@ -114,6 +137,9 @@ final class PracticeSession {
         epoch += 1
         loop?.cancel()
         loop = nil
+        renderLoop?.cancel()
+        renderLoop = nil
+        removeProjectiles()
         removeDrones(requeue: false)
         effects.disconnect()
         debugRenderer?.clearGame()
@@ -135,6 +161,8 @@ final class PracticeSession {
             state.message = "Cerco spazio libero verificato."
             nextSpawnTime = 0
             lastTickTime = ProcessInfo.processInfo.systemUptime
+            lastRenderTime = lastTickTime
+            previousPlayerPosition = nil
             audio.start()
             publish()
         }
@@ -149,6 +177,8 @@ final class PracticeSession {
         epoch += 1
         cancelInput()
         removeDrones(requeue: true)
+        removeProjectiles()
+        previousPlayerPosition = nil
         effects.clear()
         debugRenderer?.clearGame()
         clearanceInFlight = false
@@ -220,6 +250,7 @@ final class PracticeSession {
             return (drone.id, drone.position, drone.radius, distance)
         }.min { $0.distance < $1.distance }
         shotInFlight = true
+        state.shotSequence += 1
         publish()
         let currentEpoch = epoch
         Task { [weak self] in
@@ -294,8 +325,8 @@ final class PracticeSession {
 
         if rules.configuration.weapon == .flux && fireHeld && rules.canFire { submitShot() }
         if accessibilityCharge && rules.canFire { accessibilityCharge = false; submitShot() }
-        guard !shotInFlight else { publish(); return }
 
+        for projectile in projectiles.values { planProjectile(projectile, worker: worker, epoch: epoch) }
         let t = frame.camera.transform
         audio.updateListener(t)
         let camera = SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)
@@ -343,55 +374,157 @@ final class PracticeSession {
             state.message = "Drone troppo vicino al giocatore. Cerco un nuovo punto."
             return
         }
-        let valid = await worker.canMoveTarget(from: position, to: position, radius: drone.radius, margin: safetyMargin)
+        let endpoint = drone.motionEnd
+        let observation = await worker.observeDrone(position: position, approvedEnd: endpoint, camera: camera,
+            radius: drone.radius, margin: safetyMargin)
         guard canAdvance(epoch: currentEpoch), drones[drone.id] === drone else { return }
-        guard valid else { removeDrone(drone.id, requeue: true); return }
+        guard observation.available else {
+            drone.stopMotion()
+            drone.clearAttack()
+            drone.autonomy.clearRoute()
+            return
+        }
+        guard observation.currentClear else { removeDrone(drone.id, requeue: true); return }
+        if !observation.motionClear {
+            drone.stopMotion()
+            drone.autonomy.clearRoute()
+        }
 
         drone.updateVisibility(camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id))
-        let detailed = tuning.preferredFPS == 60 && distance < 3.5
-        DroneVisual.setDetail(drone.model, enabled: detailed)
-        DroneVisual.animate(drone.model, elapsed: rules.stats.elapsed, reduceEffects: effects.reduced || !detailed)
+        DroneVisual.setDetail(drone.model, enabled: tuning.preferredFPS == 60 && distance < 3.5)
         DroneVisual.setShield(drone.model, active: logical.shield > 0)
-        let line = await worker.evaluateShot(origin: position, direction: camera - position, center: camera, radius: 0.15)
-        guard canAdvance(epoch: currentEpoch), drones[drone.id] === drone else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        let (decision, delta) = drone.autonomy.update(now: now, distance: distance, lineOfSight: line == .hit)
+        let (decision, delta) = drone.autonomy.update(now: now, distance: distance, lineOfSight: observation.lineOfSight)
         drone.autonomy.replanIfPlayerMoved(camera)
-        if decision.wantsFire && line == .hit && drone.visible && rules.configuration.mode != .training && !rules.attacksDisabled {
-            if rules.receiveAttack(from: drone.id) {
-                effects.beam(origin: position, direction: camera - position, distance: max(0, distance - 0.15))
-                let end = position + simd_normalize(camera - position) * max(0, distance - 0.15)
-                noteDebugShot(DebugShotData(start: position, end: end, result: .hit, hasImpact: true))
-                feedback(.enemy, at: position)
-                state.message = "Colpo del \(drone.kind.label)! Riparati dietro una copertura reale."
+        let canAttack = observation.lineOfSight && drone.visible && rules.configuration.mode != .training && !rules.attacksDisabled
+        if !canAttack {
+            drone.clearAttack()
+        } else if let deadline = drone.attackDeadline {
+            if now >= deadline {
+                drone.clearAttack()
+                launchProjectile(from: drone, toward: camera, damage: logical.attackDamage, worker: worker)
             }
-            if rules.isFinished { return }
+        } else if decision.wantsFire {
+            drone.beginAttack(at: now, duration: 0.45)
         }
 
         let speed = decision.speed * logical.speed * rules.speedMultiplier
-        let otherDrones = obstacles(excluding: drone.id)
-        if speed > 0 && (decision.wantsPath || drone.autonomy.route.isEmpty) && !drone.isPlanning && now >= drone.autonomy.nextPlanTime {
-            requestPath(for: drone, camera: camera, worker: worker, others: otherDrones, epoch: currentEpoch)
-        }
-        guard let proposed = drone.autonomy.propose(from: position, speed: speed, deltaTime: delta,
-            radius: drone.radius + safetyMargin, otherDrones: otherDrones) else {
-            drone.orient(toward: camera, previous: position, deltaTime: delta)
+        guard speed > 0 else {
+            drone.stopMotion()
             return
         }
-        let allowed = await worker.canMoveTarget(from: position, to: proposed, radius: drone.radius, margin: safetyMargin)
-        guard canAdvance(epoch: currentEpoch), drones[drone.id] === drone else { return }
+        let otherDrones = obstacles(excluding: drone.id)
+        if (decision.wantsPath || drone.autonomy.route.isEmpty) && !drone.isPlanning && now >= drone.autonomy.nextPlanTime {
+            requestPath(for: drone, camera: camera, worker: worker, others: otherDrones, epoch: currentEpoch)
+        }
+        guard drone.canQueueMotion else { return }
+        let from = drone.motionEnd
+        let duration = min(0.30, max(0.09, delta * 1.25))
+        guard let proposed = drone.autonomy.propose(from: from, speed: speed, deltaTime: duration,
+            radius: drone.radius + safetyMargin, otherDrones: otherDrones), proposed != from else { return }
+        let allowed = await worker.canMoveTarget(from: from, to: proposed, radius: drone.radius, margin: safetyMargin)
+        guard canAdvance(epoch: currentEpoch), drones[drone.id] === drone,
+              simd_distance(from, drone.motionEnd) < 0.002 else { return }
         let separation = simd_distance(camera, proposed)
-        if allowed && (separation >= 0.8 || separation > distance) {
-            drone.position = proposed
+        if allowed && (separation >= 0.8 || separation > simd_distance(camera, from)) {
+            _ = drone.queueMotion(to: proposed, duration: duration)
         } else {
             drone.autonomy.clearRoute()
         }
-        drone.orient(toward: camera, previous: position, deltaTime: delta)
+    }
+
+    private func launchProjectile(from drone: ActiveDrone, toward camera: SIMD3<Float>, damage: Float, worker: ScanSessionDelegate) {
+        guard projectiles.count < 12, let view else { return }
+        let offset = camera - drone.position
+        let distance = simd_length(offset)
+        guard distance > 0.65 else { return }
+        let direction = offset / distance
+        let origin = drone.position + direction * (drone.radius * 0.8)
+        let speed: Float = switch drone.kind {
+        case .scout: 2.0
+        case .sentinel: 2.3
+        case .titan: 1.7
+        case .phantom: 2.6
+        }
+        nextProjectileID += 1
+        guard let projectile = EnemyProjectile(id: nextProjectileID, origin: origin, direction: direction,
+            speed: speed, maxDistance: min(5, distance + 0.8), damage: damage, view: view) else { return }
+        projectiles[projectile.id] = projectile
+        planProjectile(projectile, worker: worker, epoch: epoch)
+        feedback(.enemy, at: origin)
+    }
+
+    private func planProjectile(_ projectile: EnemyProjectile, worker: ScanSessionDelegate, epoch currentEpoch: Int) {
+        guard !projectile.isPlanning, !projectile.blockedAtEnd, projectile.approvedDistance < 0.75 else { return }
+        let distance = min(1.0, projectile.remainingDistance - projectile.approvedDistance)
+        guard distance > 0.0001 else { return }
+        let start = projectile.approvedEnd
+        let end = start + projectile.direction * distance
+        let radius = projectile.radius
+        projectile.isPlanning = true
+        Task { [weak self, weak projectile] in
+            let allowed = await worker.approveProjectile(from: start, to: end, radius: radius)
+            guard let self, let projectile, self.canAdvance(epoch: currentEpoch),
+                  self.projectiles[projectile.id] === projectile else { return }
+            if let allowed {
+                projectile.approve(from: start, requestedDistance: distance, allowedDistance: allowed)
+            } else {
+                projectile.isPlanning = false
+            }
+        }
+    }
+
+    private func renderFrame() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let delta = Float(min(0.05, max(0, now - lastRenderTime)))
+        lastRenderTime = now
+        guard delta > 0, state.active, !state.paused, !rules.isFinished,
+              let frame = view?.session.currentFrame else { return }
+        guard case .normal = frame.camera.trackingState else { pauseForUnsafeTracking(); return }
+        let translation = frame.camera.transform.columns.3
+        let camera = SIMD3(translation.x, translation.y, translation.z)
+        let previous = previousPlayerPosition ?? camera
+        previousPlayerPosition = camera
+        let detailed = tuning.preferredFPS == 60
+        let reduced = effects.reduced
+        for drone in drones.values {
+            drone.renderFrame(deltaTime: delta, camera: camera, elapsed: Float(now - lastTickTime) + rules.stats.elapsed,
+                now: now, detailed: detailed && simd_distance(camera, drone.position) < 3.5, reduced: reduced)
+        }
+        var changed = false
+        for projectile in Array(projectiles.values) {
+            let start = projectile.position
+            let result = projectile.step(deltaTime: delta, playerFrom: previous, playerTo: camera)
+            switch result {
+            case .flying:
+                continue
+            case .hit:
+                if rules.applyProjectileDamage(projectile.damage) {
+                    feedback(.hit, at: projectile.position)
+                    state.message = "Colpito! Schiva i proiettili in arrivo."
+                    noteDebugShot(DebugShotData(start: start, end: projectile.position, result: .hit, hasImpact: true))
+                }
+            case .blocked:
+                effects.impact(at: projectile.position, blocked: true)
+                noteDebugShot(DebugShotData(start: start, end: projectile.position, result: .blocked, hasImpact: true))
+            case .expired:
+                break
+            }
+            projectiles.removeValue(forKey: projectile.id)?.remove()
+            changed = true
+            if rules.isFinished { finishMatch(); return }
+        }
+        if changed { publish() }
+    }
+
+    private func removeProjectiles() {
+        for projectile in projectiles.values { projectile.remove() }
+        projectiles.removeAll(keepingCapacity: true)
     }
 
     private func requestPath(for drone: ActiveDrone, camera: SIMD3<Float>, worker: ScanSessionDelegate,
                              others: [DroneObstacle], epoch currentEpoch: Int) {
-        let start = drone.position
+        let start = drone.motionEnd
         let decisionState = drone.autonomy.state
         let radius = drone.radius
         drone.isPlanning = true
@@ -402,17 +535,21 @@ final class PracticeSession {
             guard let self, let drone, self.drones[drone.id] === drone else { return }
             drone.isPlanning = false
             guard self.canAdvance(epoch: currentEpoch), drone.autonomy.state == decisionState,
-                  simd_distance(start, drone.position) < 0.12, let path else { return }
+                  simd_distance(start, drone.motionEnd) < 0.12, let path else { return }
             drone.autonomy.setRoute(path, player: camera)
         }
     }
 
     private func canAdvance(epoch currentEpoch: Int) -> Bool {
-        epoch == currentEpoch && state.active && !state.paused && !rules.isFinished && !shotInFlight && !Task.isCancelled
+        epoch == currentEpoch && state.active && !state.paused && !rules.isFinished && !Task.isCancelled
     }
 
     private func obstacles(excluding id: Int?) -> [DroneObstacle] {
-        drones.values.filter { $0.id != id }.map { DroneObstacle(center: $0.position, radius: $0.radius + safetyMargin) }
+        drones.values.filter { $0.id != id }.flatMap { drone in
+            let center = DroneObstacle(center: drone.position, radius: drone.radius + safetyMargin)
+            if simd_distance(drone.position, drone.motionEnd) < 0.005 { return [center] }
+            return [center, DroneObstacle(center: drone.motionEnd, radius: drone.radius + safetyMargin)]
+        }
     }
 
     private func removeDrone(_ id: Int, requeue: Bool) {
@@ -429,6 +566,9 @@ final class PracticeSession {
         cancelInput()
         loop?.cancel()
         loop = nil
+        renderLoop?.cancel()
+        renderLoop = nil
+        removeProjectiles()
         removeDrones(requeue: false)
         effects.clear()
         debugRenderer?.clearGame()
@@ -521,6 +661,17 @@ final class PracticeSession {
         state.modeName = rules.configuration.mode.label
         state.isSurvival = rules.configuration.mode == .survival
         state.reloadRemaining = rules.reloadRemaining
+        state.ammo = rules.ammoRemaining
+        state.magazineCapacity = rules.magazineCapacity
+        state.reloadProgress = Double(rules.reloadProgress)
+        state.needsReload = rules.needsReload
+        state.incomingShots = projectiles.count
+        state.attackWarning = !projectiles.isEmpty || drones.values.contains { $0.attackDeadline != nil }
+        state.weaponMode = switch rules.configuration.weapon {
+        case .pulse, .arc: "Tiro singolo"
+        case .flux: "Automatico"
+        case .nova: "Carica"
+        }
         state.overheated = rules.isOverheated
         state.wave = rules.wave
         state.remainingTime = rules.remainingTime.map { Double($0) }

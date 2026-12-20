@@ -9,6 +9,7 @@ final class GameEffects {
     private weak var view: ARView?
     private lazy var beamMesh = MeshResource.generateCylinder(height: 1, radius: 1)
     private lazy var particleMesh = MeshResource.generateBox(size: 1)
+    private lazy var pulseMesh = MeshResource.generateSphere(radius: 1)
     private var beams: [BeamSlot] = []
     private var bursts: [BurstSlot] = []
     private var nextBeam = 0
@@ -39,15 +40,15 @@ final class GameEffects {
         }
         let slot: BeamSlot
         if beams.count < 6 {
-            slot = BeamSlot(view: view, mesh: beamMesh)
+            slot = BeamSlot(view: view, mesh: beamMesh, pulseMesh: pulseMesh)
             beams.append(slot)
         } else {
             slot = beams[nextBeam]
             nextBeam = (nextBeam + 1) % beams.count
         }
         slot.show(center: (start + end) * 0.5, axis: axis, length: length,
-                  radius: weapon == .nova ? 0.018 : 0.006, color: color,
-                  halo: !reduced && tuning.preferredFPS == 60, duration: reduced ? 0.08 : 0.13)
+                  radius: weapon == .nova ? 0.028 : 0.014, color: color,
+                  halo: !reduced, duration: reduced ? 0.18 : 0.28)
     }
 
     func impact(at point: SIMD3<Float>, destroyed: Bool = false, blocked: Bool = false) {
@@ -87,13 +88,17 @@ private final class BeamSlot {
     let anchor = AnchorEntity(world: SIMD3<Float>.zero)
     private let core = ModelEntity()
     private let halo = ModelEntity()
+    private let pulse = ModelEntity()
     private let mesh: MeshResource
+    private let pulseMesh: MeshResource
     private var generation = 0
 
-    init(view: ARView, mesh: MeshResource) {
+    init(view: ARView, mesh: MeshResource, pulseMesh: MeshResource) {
         self.mesh = mesh
+        self.pulseMesh = pulseMesh
         anchor.addChild(core)
         anchor.addChild(halo)
+        anchor.addChild(pulse)
         view.scene.addAnchor(anchor)
         anchor.isEnabled = false
     }
@@ -112,13 +117,19 @@ private final class BeamSlot {
             halo.transform = Transform(scale: SIMD3(radius * 2.5, length, radius * 2.5), rotation: rotation, translation: center)
         }
         anchor.isEnabled = true
+        pulse.stopAllAnimations(recursive: false)
+        pulse.model = ModelComponent(mesh: pulseMesh, materials: [UnlitMaterial(color: .white)])
+        let pulseScale = SIMD3<Float>(radius * 1.5, radius * 1.5, radius * 1.5)
+        pulse.transform = Transform(scale: pulseScale, rotation: rotation, translation: center - axis * (length / 2))
+        pulse.move(to: Transform(scale: pulseScale, rotation: rotation, translation: center + axis * (length / 2)),
+            relativeTo: anchor, duration: duration * 0.7, timingFunction: .linear)
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
             if let self, self.generation == current { self.hide() }
         }
     }
 
-    func hide() { generation += 1; anchor.isEnabled = false }
+    func hide() { generation += 1; pulse.stopAllAnimations(recursive: false); anchor.isEnabled = false }
 }
 
 @MainActor

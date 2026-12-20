@@ -12,6 +12,7 @@ struct DroneAutonomy {
     var nextPlanTime = 0.0
     private var hitPending = false
     private var lastUpdate = 0.0
+    private var lastSeen = -Double.infinity
 
     var state: DroneState { brain.state }
 
@@ -23,13 +24,14 @@ struct DroneAutonomy {
     mutating func update(now: Double, distance: Float, lineOfSight: Bool) -> (DroneDecision, Float) {
         let delta = lastUpdate == 0 ? 0.09 : min(0.20, max(0.02, now - lastUpdate))
         lastUpdate = now
+        if lineOfSight { lastSeen = now }
         let previous = brain.state
         let decision = brain.update(deltaTime: Float(delta), spawned: true, health: health,
-                                    lineOfSight: lineOfSight, distanceToPlayer: distance,
+                                    lineOfSight: lineOfSight || now - lastSeen < 0.24, distanceToPlayer: distance,
                                     hasPath: !route.isEmpty, wasHit: hitPending, trackingSafe: true)
         hitPending = false
         if previous != decision.state && decision.wantsPath {
-            clearRoute()
+            if decision.state == .evade || decision.state == .search { clearRoute() }
             nextPlanTime = 0
         } else if decision.speed == 0 {
             clearRoute()
@@ -44,7 +46,7 @@ struct DroneAutonomy {
 
     mutating func replanIfPlayerMoved(_ player: SIMD3<Float>) {
         guard [.search, .reposition, .evade, .engage, .reload].contains(state), let plannedPlayerPosition,
-              simd_distance(plannedPlayerPosition, player) > 0.6 else { return }
+              simd_distance(plannedPlayerPosition, player) > 0.9 else { return }
         clearRoute()
         nextPlanTime = 0
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 — feedback gameplay su iPhone
+
+- Scansione e partita in orizzontale, comandi grandi e specchiabili, munizioni, animazioni di sparo e ricarica.
+- Movimento continuo dei droni lungo segmenti certificati e attacchi anticipati da un segnale visivo.
+- Proiettili nemici in volo, schivabili e bloccati dalle superfici, laser del giocatore più luminosi.
+- Arena ampliabile fino a 20 × 20 m con conservazione della scansione esistente.
+
 ## 0.7.0 — Milestone 7 single player
 
 - Profili prestazionali adattivi, riduzione acquisizione in condizioni termiche o energetiche limitanti, aggiornamenti geometrici incrementali e recupero tracking.

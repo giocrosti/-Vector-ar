@@ -71,6 +71,24 @@ public struct ScanOccupancyGrid: Sendable {
         )
     }
 
+    /// Keep observations in world coordinates. Enlarging the bounds never
+    /// creates free space. Shrinking drops evidence outside the new arena.
+    public func resized(halfExtent: SIMD3<Float>) -> ScanOccupancyGrid {
+        var result = ScanOccupancyGrid(resolution: resolution, halfExtent: halfExtent)
+        if (0..<3).allSatisfy({ result.halfCells[$0] >= halfCells[$0] }) {
+            result.cells = cells
+            result.freeCount = freeCount
+            result.occupiedCount = occupiedCount
+        } else {
+            for (index, state) in cells where result.contains(index) {
+                result.cells[index] = state
+                if state == .free { result.freeCount += 1 }
+                if state == .occupied { result.occupiedCount += 1 }
+            }
+        }
+        return result
+    }
+
     public var summary: ScanCoverage {
         ScanCoverage(
             freeCells: freeCount,
