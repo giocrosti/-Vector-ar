@@ -4,7 +4,7 @@ Videogioco iOS originale di laser tag in realtà aumentata, progettato per iPhon
 
 ## Stato attuale
 
-Milestone 4 completata con i test automatici e la [build IPA unsigned 0.5.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50609668881). Include scansione LiDAR, collisioni, navigazione autonoma, Allenamento, Sopravvivenza, Time Attack, quattro droni e blaster, bonus e cronologia. Firma, installazione e prove AR su iPhone devono ancora essere verificate. Lo sviluppo corrente è dedicato al single player.
+Milestone 5 completata con i test automatici e la [build IPA unsigned 0.6.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50610975746). Include tre modalità single player, scansione LiDAR, quattro droni e blaster, collisioni, navigazione, HUD, effetti, audio spaziale e feedback aptico. Restano le prove di firma e funzionamento su iPhone e la Milestone 7 di ottimizzazione. Il multiplayer è rinviato.
 
 ## Ottenere l'IPA da Windows
 

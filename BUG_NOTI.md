@@ -6,4 +6,5 @@
 - Il wireframe di scansione usa i colori di profondità di RealityKit. Una visualizzazione dedicata per categorie di voxel è pianificata con la diagnostica estesa.
 - La prova di tiro della Milestone 2 è compilata e i test sintetici delle collisioni sono superati. Il comportamento reale su iPhone, la precisione dell'occlusione visiva e le soglie della scansione restano da verificare.
 - La navigazione autonoma e le modalità single player sono compilate e verificate con ambienti sintetici. Percorsi, prestazioni multidrone, difficoltà e feedback fisico richiedono prove iPhone.
+- Audio, haptics, anteprima e HUD della Milestone 5 sono compilati. Resa, posizione dei suoni ed ergonomia vanno verificate sul dispositivo.
 - Il multiplayer è rinviato su richiesta dell'utente.

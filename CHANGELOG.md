@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — Milestone 5
+
+- Menu e HUD finalizzati per il single player, anteprima 3D, quattro modelli con propulsori animati e scudo Titan.
+- Effetti di tiro verificati, impatti, distruzione, audio originale spaziale, feedback aptico, impostazioni mancini e riduzione degli effetti.
+- 3 nuovi XCTest. Tutti i 58 test automatici superati, build iOS 18 arm64 e IPA unsigned verificati.
+
 ## 0.5.0 — Milestone 4
 
 - Modalità Allenamento, Sopravvivenza con ondate/boss e Time Attack, difficoltà, equipaggiamento e statistiche offline.

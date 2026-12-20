@@ -1,9 +1,11 @@
 # Stato del progetto
 
-## Milestone 5 — in corso
+## Milestone 5 — completata (build e test automatici)
 
-- Interfaccia single player, HUD adattivo, anteprima 3D del drone, modelli distinti, propulsori animati, effetti, audio spaziale e feedback aptico implementati. Impostazioni persistenti e controlli mancini.
-- Verifica automatica Core e build iOS ancora da eseguire. Profili grafici e diagnostica estesa saranno completati nella Milestone 7.
+- Implementati interfaccia single player, HUD adattivo, anteprima 3D senza fotocamera, quattro modelli distinti e propulsori animati, fasci di tiro limitati dalla geometria, particelle, audio spaziale originale, feedback aptico e impostazioni persistenti.
+- Tutti i 51 XCTest e 7 Python superati. [Build macOS 50610975746](https://github.com/giocrosti/-Vector-ar/actions/runs/50610975746) riuscita; IPA 0.6.0 verificato in `Build/Artifacts/Milestone5/VectorAR-unsigned.ipa` (710.761 byte, SHA-256 `a47139e7f20391443803ecd7914d71e98dedd97adeebf0fb18160be2fa499171`).
+- Da verificare su iPhone audio, aptica, resa 3D/occlusione e HUD durante le partite; link comunicato all'utente.
+- La Milestone 6 multiplayer è rinviata. Prossimo obiettivo: Milestone 7, ottimizzazione, diagnostica estesa e test finali single player.
 
 ## Milestone 4 — completata (build e test automatici)
 
