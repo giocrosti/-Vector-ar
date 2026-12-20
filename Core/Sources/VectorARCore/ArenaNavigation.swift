@@ -1,4 +1,4 @@
-/// A bounded A* search of the current observed space. Returned waypoints exclude
+/// A bounded A* search preferring observed free space. Returned waypoints exclude
 /// the original position and end at the exact requested destination.
 public enum ArenaNavigation {
     public static func path(
@@ -13,6 +13,18 @@ public enum ArenaNavigation {
             ArenaCollision.canMove(from: a, to: b, radius: radius, margin: margin, meshes: meshes, grid: grid)
         }
 
+        // The voxel map ranks otherwise passable nodes. Geometry alone
+        // determines whether a segment is obstructed.
+        func stepCost(from: SIMD3<Float>, to index: VoxelIndex) -> Double {
+            let weight: Double
+            switch grid.state(at: index) {
+            case .free: weight = 1
+            case .unknown: weight = 1.25
+            case .occupied: weight = 2
+            }
+            return distance(from, grid.center(of: index)) * weight
+        }
+
         if canMove(from, to) { return [to] }
         guard canMove(from, from), canMove(to, to) else { return nil }
 
@@ -24,10 +36,10 @@ public enum ArenaNavigation {
         // The exact start and goal may be displaced from their cell centers.
         // Connect them to nearby safe centers, even if their own center is blocked.
         for index in [start] + neighbors(of: start) {
-            guard grid.state(at: index) == .free else { continue }
             let point = grid.center(of: index)
+            guard grid.index(at: point) != nil else { continue }
             guard canMove(from, point) else { continue }
-            let cost = distance(from, point)
+            let cost = stepCost(from: from, to: index)
             costs[index] = cost
             frontier.push(Node(index: index, cost: cost, estimate: distance(point, to)))
         }
@@ -62,12 +74,13 @@ public enum ArenaNavigation {
             }
 
             for index in neighbors(of: current.index) {
-                guard !closed.contains(index), grid.state(at: index) == .free else { continue }
+                guard !closed.contains(index) else { continue }
                 let next = grid.center(of: index)
-                let cost = current.cost + distance(point, next)
+                guard grid.index(at: next) != nil else { continue }
+                let cost = current.cost + stepCost(from: point, to: index)
                 guard cost < costs[index, default: .infinity] else { continue }
                 // The same swept-volume check handles face and diagonal edges.
-                // Unknown/occupied corner cells and triangle contacts block an edge.
+                // Triangle contacts block an edge, including diagonal shortcuts.
                 guard canMove(point, next) else { continue }
                 costs[index] = cost
                 parents[index] = current.index

@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 1 — Simulazione e collisioni
+
+Gioca tre minuti con quattro droni e misura FPS e percentili. Ruota rapidamente il telefono, inquadra una finestra e verifica ripresa, confini e tiri in campo libero.
+
 ## Revisione gameplay · fase 0 — Taratura e diagnostica
 
 Modifica un valore per gruppo, esporta, ripristina e reimporta. Riavvia l’app e controlla i valori e il JSON diagnostico dopo una partita.

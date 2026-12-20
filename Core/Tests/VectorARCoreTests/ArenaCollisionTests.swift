@@ -32,7 +32,7 @@ final class ArenaCollisionTests: XCTestCase {
                             meshes: obstacles, grid: grid, maxDistance: 4)
     }
 
-    func testProjectileStopsBeforeWallAndUnknownSpace() {
+    func testProjectileStopsBeforeWallButTraversesUnknownSpace() {
         let grid = corridor()
         let end = P(0, 0, 4)
         XCTAssertEqual(ArenaCollision.projectileTravelDistance(from: .zero, to: end, radius: 0.035,
@@ -43,7 +43,9 @@ final class ArenaCollisionTests: XCTestCase {
         XCTAssertLessThan(allowed, 1.965)
         let unknown = ScanOccupancyGrid(resolution: 0.25, halfExtent: P(2, 2, 5))
         XCTAssertEqual(ArenaCollision.projectileTravelDistance(from: .zero, to: end, radius: 0.035,
-            meshes: [], grid: unknown), 0)
+            meshes: [], grid: unknown), 4, accuracy: 0.001)
+        XCTAssertEqual(ArenaCollision.projectileTravelDistance(from: .zero, to: end, radius: 0.035,
+            meshes: [wall(2)], grid: unknown), allowed, accuracy: 0.001)
     }
 
     func testProjectileCrossingAndDodgeUseSynchronizedTime() {
@@ -138,7 +140,7 @@ final class ArenaCollisionTests: XCTestCase {
         XCTAssertEqual(shot(0.2), .hit)
     }
 
-    func test05DoorwayRequiresObservedSpaceAndClearanceOnBothSides() {
+    func test05DoorwayRequiresGeometricClearanceOnBothSides() {
         let grid = corridor()
         let sides = [-1.1, 1.1].map { x in
             CollisionMesh.box(center: P(Float(x), 0, 2), size: P(1.5, 2, 0.1), yaw: 0)
@@ -149,16 +151,16 @@ final class ArenaCollisionTests: XCTestCase {
         }
         XCTAssertTrue(allowed(0.05, grid))
         XCTAssertFalse(allowed(0.11, grid))
-        XCTAssertFalse(allowed(0.05, ScanOccupancyGrid()))
+        XCTAssertTrue(allowed(0.05, ScanOccupancyGrid()))
     }
 
-    func test06UnknownSpawnAndUnknownIntermediateCellsAreBlocked() {
+    func test06UnknownSpawnAndIntermediateCellsPermitMovement() {
         var grid = ScanOccupancyGrid(resolution: 0.25)
         let p = P(0.125, 0.125, 0.125)
         let q = p + forward * 3
-        XCTAssertFalse(ArenaCollision.canMove(from: p, to: p, radius: 0.1, margin: 0, meshes: [], grid: grid))
+        XCTAssertTrue(ArenaCollision.canMove(from: p, to: p, radius: 0.1, margin: 0, meshes: [], grid: grid))
         // Observe the two endpoints from the side, without an occupied voxel
-        // anywhere on the segment between them. Only the unknown gap blocks it.
+        // anywhere on the segment between them. The unknown gap stays traversable.
         grid.observe(camera: p, surface: p + P(1, 0, 0))
         grid.observe(camera: q, surface: q + P(1, 0, 0))
         XCTAssertTrue(ArenaCollision.canMove(from: p, to: p, radius: 0.1, margin: 0, meshes: [], grid: grid))
@@ -166,15 +168,16 @@ final class ArenaCollisionTests: XCTestCase {
         XCTAssertEqual(grid.state(at: (p + q) * 0.5), .unknown)
         XCTAssertFalse(grid.isFreeSweep(from: p, to: p, radius: 0.13))
         XCTAssertFalse(grid.isFreeSweep(from: p, to: q, radius: 0.1))
-        XCTAssertEqual(shoot(3, [], in: ScanOccupancyGrid()), .blocked)
+        XCTAssertTrue(ArenaCollision.canMove(from: p, to: q, radius: 0.1, margin: 0, meshes: [], grid: grid))
+        XCTAssertEqual(shoot(3, [], in: ScanOccupancyGrid()), .hit)
     }
 
-    func testOccupiedVoxelBlocksFlightAndShotWithoutAnyTriangle() {
+    func testOccupiedVoxelDoesNotBlockFlightOrShotWithoutAnyTriangle() {
         var grid = corridor()
         grid.markOccupied(at: P(0.1, 0.1, 2.1))
-        XCTAssertFalse(ArenaCollision.canMove(from: forward, to: forward * 3, radius: 0.1,
+        XCTAssertTrue(ArenaCollision.canMove(from: forward, to: forward * 3, radius: 0.1,
                                               margin: 0, meshes: [], grid: grid))
-        XCTAssertEqual(shoot(3, [], in: grid), .blocked)
+        XCTAssertEqual(shoot(3, [], in: grid), .hit)
     }
 
     func testRotatedBarrierBlocksBothDirectionsAndInteriorSpawn() {
@@ -211,13 +214,31 @@ final class ArenaCollisionTests: XCTestCase {
         XCTAssertFalse(grid.isFreeSweep(from: .zero, to: invalid, radius: 0))
         XCTAssertFalse(grid.isFreeSweep(from: .zero, to: forward, radius: .nan))
         XCTAssertFalse(ArenaCollision.canMove(from: .zero, to: forward, radius: 0.1, margin: -1, meshes: [], grid: grid))
+        XCTAssertFalse(ArenaCollision.canMove(from: .zero, to: invalid, radius: 0.1, margin: 0, meshes: [], grid: grid))
         XCTAssertFalse(ArenaCollision.canMove(from: .zero, to: forward, radius: 0.1, margin: 0, meshes: [mesh], grid: grid))
     }
 
-    func testVisualBeamStopsAtWallOrUnobservedSpace() {
+    func testVisualBeamStopsAtWallAndTraversesUnobservedSpace() {
         let grid = corridor()
         XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward, maxDistance: 4, meshes: [wall(2)], grid: grid), 2, accuracy: 0.001)
-        XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward, maxDistance: 4, meshes: [], grid: ScanOccupancyGrid()), 0)
+        XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward, maxDistance: 4, meshes: [], grid: ScanOccupancyGrid()), 4)
         XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward, maxDistance: 4, meshes: [], grid: grid), 4, accuracy: 0.001)
+    }
+
+    func testMeshHierarchyFindsNearestFaceAndSweptEdgeAcrossBranches() {
+        let grid = ScanOccupancyGrid()
+        var faces = (1...24).map { index in
+            let x = Float(index) + 2
+            return CollisionTriangle(P(x, -1, 2), P(x + 1, 0, 2), P(x, 1, 2))
+        }
+        faces.append(CollisionTriangle(P(0, -1, 3), P(1, 0, 3), P(0, 1, 3)))
+        faces.append(CollisionTriangle(P(0, -1, 1), P(1, 0, 1), P(0, 1, 1)))
+        let meshes = [CollisionMesh(triangles: faces)]
+        XCTAssertEqual(ArenaCollision.visibleRayLength(origin: .zero, direction: forward,
+            maxDistance: 4, meshes: meshes, grid: grid), 1, accuracy: 0.001)
+        XCTAssertFalse(ArenaCollision.canMove(from: P(-0.09, 0, 0), to: P(-0.09, 0, 4),
+            radius: 0.1, margin: 0, meshes: meshes, grid: grid))
+        XCTAssertTrue(ArenaCollision.canMove(from: P(-0.11, 0, 0), to: P(-0.11, 0, 4),
+            radius: 0.1, margin: 0, meshes: meshes, grid: grid))
     }
 }

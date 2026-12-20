@@ -74,7 +74,7 @@ struct PracticeHUD: View {
             Button { controller.setPracticePaused(!match.paused) } label: {
                 Image(systemName: match.paused ? "play.fill" : "pause.fill").frame(width: 44, height: 44)
             }.accessibilityLabel(match.paused ? "Riprendi" : "Pausa")
-                .disabled(match.finished || (match.paused && !controller.snapshot.isReady))
+                .disabled(match.finished || (match.paused && !controller.snapshot.isTrackingNormal))
             Spacer()
             VStack(spacing: 4) {
                 HStack {
@@ -84,7 +84,9 @@ struct PracticeHUD: View {
                     if match.combo > 1 { Text("×\(match.combo)").foregroundStyle(.cyan) }
                 }.font(.caption.monospaced().bold()).padding(7).background(.black.opacity(0.52), in: Capsule())
                 if match.paused {
-                    Text(controller.snapshot.isReady ? "In pausa" : controller.snapshot.instruction)
+                    Text(match.message)
+                } else if match.boundaryWarning {
+                    Text("Limite arena · Rientra al centro").foregroundStyle(.orange)
                 } else if match.attackWarning {
                     Label(match.incomingShots > 0 ? "IN ARRIVO" : "ATTACCO", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)

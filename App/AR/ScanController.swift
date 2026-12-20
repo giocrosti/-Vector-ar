@@ -203,9 +203,7 @@ final class ScanController: ObservableObject {
         next.hasSavedEnvironment = snapshot.hasSavedEnvironment
         next.captureFPS = captureFPS
         snapshot = next
-        if next.safety.requiresPause(matchActive: practice.active, alreadyPaused: practice.paused) {
-            practiceSession.pauseForUnsafeTracking()
-        }
+        practiceSession.setBoundary(radius: next.arenaRadius, warning: next.boundaryWarning)
         updateDisplay()
         if next.errorMessage != nil { view?.session.pause() }
         if !next.isTrackingNormal { debugRenderer.clear() }
@@ -314,6 +312,8 @@ final class ScanController: ObservableObject {
             let box = ModelEntity(mesh: .generateBox(size: ScanBarrier.size), materials: [material])
             box.orientation = simd_quatf(angle: barrier.yaw, axis: SIMD3(0, 1, 0))
             box.generateCollisionShapes(recursive: false)
+            box.collision = CollisionComponent(shapes: [.generateBox(size: ScanBarrier.size)],
+                mode: .default, filter: CollisionFilter(group: .sceneUnderstanding, mask: []))
             marker.addChild(box)
             marker.isEnabled = snapshot.isTrackingNormal
             view.scene.addAnchor(marker)
@@ -351,8 +351,9 @@ final class ScanController: ObservableObject {
     }
 
     func startPractice(config: MatchConfiguration = MatchConfiguration()) {
-        guard snapshot.safety.allowsPlay, !paused, !practice.active,
+        guard snapshot.isTrackingNormal, snapshot.isReady, !paused, !practice.active,
               let view, let worker else { return }
+        practiceSession.setBoundary(radius: snapshot.arenaRadius, warning: snapshot.boundaryWarning)
         practiceSession.start(configuration: config, view: view, worker: worker, debugRenderer: debugRenderer)
     }
 
@@ -362,16 +363,16 @@ final class ScanController: ObservableObject {
     }
 
     func setPracticePaused(_ paused: Bool) {
-        practiceSession.setPaused(paused, safeToResume: snapshot.safety.allowsPlay && !self.paused)
+        practiceSession.setPaused(paused, safeToResume: snapshot.isTrackingNormal && !self.paused)
     }
 
     func fire() {
-        guard snapshot.safety.allowsPlay else { return }
+        guard snapshot.isTrackingNormal else { return }
         practiceSession.fire()
     }
 
     func beginFire() {
-        guard snapshot.safety.allowsPlay else { return }
+        guard snapshot.isTrackingNormal else { return }
         practiceSession.beginFire()
     }
 

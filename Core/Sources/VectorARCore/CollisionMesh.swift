@@ -16,11 +16,39 @@ struct CollisionBounds: Sendable {
         high = Point3(max(high.x, point.x), max(high.y, point.y), max(high.z, point.z))
     }
 
-    func overlaps(_ other: Self, padding: Float) -> Bool {
+    mutating func include(_ other: Self) {
+        include(other.low)
+        include(other.high)
+    }
+
+    var longestAxis: Int {
+        let extent = SIMD3<Double>(high) - SIMD3<Double>(low)
+        if extent.x >= extent.y && extent.x >= extent.z { return 0 }
+        return extent.y >= extent.z ? 1 : 2
+    }
+
+    func center(along axis: Int) -> Double {
+        (Double(low[axis]) + Double(high[axis])) * 0.5
+    }
+
+    /// Clip a finite segment to the radius-expanded box. This is a conservative
+    /// broad phase for a swept sphere, including stationary overlaps.
+    func intersects(from: SIMD3<Double>, to: SIMD3<Double>, padding: Double) -> Bool {
+        var lower = 0.0
+        var upper = 1.0
         for axis in 0..<3 {
-            if high[axis] + padding < other.low[axis] || low[axis] - padding > other.high[axis] {
-                return false
+            let minimum = Double(low[axis]) - padding
+            let maximum = Double(high[axis]) + padding
+            let delta = to[axis] - from[axis]
+            if delta == 0 {
+                guard from[axis] >= minimum && from[axis] <= maximum else { return false }
+                continue
             }
+            let first = (minimum - from[axis]) / delta
+            let last = (maximum - from[axis]) / delta
+            lower = max(lower, min(first, last))
+            upper = min(upper, max(first, last))
+            guard lower <= upper else { return false }
         }
         return true
     }
@@ -46,25 +74,52 @@ public struct CollisionTriangle: Sendable {
     var isValid: Bool { a.isFinitePoint && b.isFinitePoint && c.isFinitePoint }
 }
 
-/// Keep one mesh per AR anchor. Replacing an anchor rebuilds only its own bounds.
+/// Keep one immutable BVH per AR anchor. Replacing an anchor rebuilds only its tree.
 public struct CollisionMesh: Sendable {
-    let triangles: [CollisionTriangle]
-    let bounds: CollisionBounds
+    private let hierarchy: Node?
     private(set) var isValid: Bool
     private var solid: Box?
 
     public init(triangles: [CollisionTriangle]) {
-        self.triangles = triangles
-        var box = CollisionBounds()
-        var valid = true
-        for face in triangles {
-            valid = valid && face.isValid
-            box.include(face.a)
-            box.include(face.b)
-            box.include(face.c)
-        }
-        bounds = box
+        let valid = triangles.allSatisfy(\.isValid)
         isValid = valid
+        hierarchy = valid && !triangles.isEmpty ? Node.build(triangles) : nil
+    }
+
+    private indirect enum Node: Sendable {
+        case leaf(CollisionBounds, [CollisionTriangle])
+        case branch(CollisionBounds, Node, Node)
+
+        static func build(_ triangles: [CollisionTriangle]) -> Self {
+            var bounds = CollisionBounds()
+            for triangle in triangles { bounds.include(triangle.bounds) }
+            guard triangles.count > 8 else { return .leaf(bounds, triangles) }
+
+            let axis = bounds.longestAxis
+            let sorted = triangles.sorted { $0.bounds.center(along: axis) < $1.bounds.center(along: axis) }
+            let middle = sorted.count / 2
+            return .branch(bounds, build(Array(sorted[..<middle])), build(Array(sorted[middle...])))
+        }
+
+        func anyTriangle(from: SIMD3<Double>, to: SIMD3<Double>, padding: Double,
+                         where test: (CollisionTriangle) -> Bool) -> Bool {
+            switch self {
+            case let .leaf(bounds, triangles):
+                guard bounds.intersects(from: from, to: to, padding: padding) else { return false }
+                return triangles.contains {
+                    $0.bounds.intersects(from: from, to: to, padding: padding) && test($0)
+                }
+            case let .branch(bounds, left, right):
+                guard bounds.intersects(from: from, to: to, padding: padding) else { return false }
+                return left.anyTriangle(from: from, to: to, padding: padding, where: test)
+                    || right.anyTriangle(from: from, to: to, padding: padding, where: test)
+            }
+        }
+    }
+
+    func anyTriangle(from: SIMD3<Double>, to: SIMD3<Double>, padding: Double,
+                     where test: (CollisionTriangle) -> Bool) -> Bool {
+        hierarchy?.anyTriangle(from: from, to: to, padding: padding, where: test) ?? false
     }
 
     private struct Box: Sendable {

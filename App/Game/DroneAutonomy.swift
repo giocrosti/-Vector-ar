@@ -24,7 +24,7 @@ struct DroneAutonomy {
     }
 
     mutating func update(now: Double, distance: Float, lineOfSight: Bool) -> (DroneDecision, Float) {
-        let delta = lastUpdate == 0 ? 0.09 : min(0.20, max(0.02, now - lastUpdate))
+        let delta = lastUpdate == 0 ? SimulationClock.step : min(0.05, max(0, now - lastUpdate))
         lastUpdate = now
         if lineOfSight { lastSeen = now }
         let previous = brain.state

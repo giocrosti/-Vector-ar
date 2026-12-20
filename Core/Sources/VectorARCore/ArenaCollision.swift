@@ -206,8 +206,7 @@ public enum ArenaCollision {
         // A blocker up to 25 mm behind the target's front surface wins a
         // depth tie. The 5 mm lateral tolerance also rejects grazing seams.
         let end = Point3(Vector(origin) + axis * (Double(entry) + 0.025))
-        guard grid.isFreeSweep(from: origin, to: end, radius: 0),
-              clear(from: origin, to: end, radius: 0.005, meshes: meshes) else { return .blocked }
+        guard clear(from: origin, to: end, radius: 0.005, meshes: meshes) else { return .blocked }
         return .hit
     }
 
@@ -218,12 +217,11 @@ public enum ArenaCollision {
     ) -> Bool {
         guard radius.isFinite, radius > 0, margin.isFinite, margin >= 0 else { return false }
         let padding = radius + margin
-        return grid.isFreeSweep(from: from, to: to, radius: padding)
-            && clear(from: from, to: to, radius: padding, meshes: meshes)
+        return clear(from: from, to: to, radius: padding, meshes: meshes)
     }
 
     /// Return the longest tested free prefix in meters. Unlike a beam, the
-    /// entire projectile must clear triangle edges, solids and unknown voxels.
+    /// entire projectile must clear triangle edges and solids.
     public static func projectileTravelDistance(
         from: SIMD3<Float>, to: SIMD3<Float>, radius: Float,
         meshes: [CollisionMesh], grid: ScanOccupancyGrid
@@ -247,9 +245,8 @@ public enum ArenaCollision {
         return Float(length * low)
     }
 
-    /// Radius in meters of a verified free sphere around the point. Binary
-    /// search returns only a tested lower bound, including mesh contact and
-    /// unknown occupancy under the same rules as movement.
+    /// Radius in meters of an observed free sphere for diagnostics. Binary
+    /// search returns a tested lower bound constrained by mesh and scan evidence.
     public static func verifiedClearance(at point: SIMD3<Float>, meshes: [CollisionMesh],
                                          grid: ScanOccupancyGrid, maxRadius: Float = 1) -> Float {
         guard point.isFinitePoint, maxRadius.isFinite, maxRadius > 0,
@@ -257,7 +254,8 @@ public enum ArenaCollision {
         var low: Float = 0
         var high = min(maxRadius, grid.arenaRadiusBound(at: point))
         func verified(_ radius: Float) -> Bool {
-            canMove(from: point, to: point, radius: radius, margin: 0, meshes: meshes, grid: grid)
+            grid.isFreeSweep(from: point, to: point, radius: radius)
+                && canMove(from: point, to: point, radius: radius, margin: 0, meshes: meshes, grid: grid)
         }
         if verified(high) { return high }
         for _ in 0..<12 {
@@ -269,49 +267,37 @@ public enum ArenaCollision {
         return low
     }
 
-    /// Distance usable for rendering a beam. It stops at the nearest real mesh
-    /// or at the boundary of measured free space, even for an untargeted shot.
+    /// Distance usable for rendering a beam. It stops at the nearest collider,
+    /// even for an untargeted shot.
     public static func visibleRayLength(origin: SIMD3<Float>, direction: SIMD3<Float>, maxDistance: Float,
                                         meshes: [CollisionMesh], grid: ScanOccupancyGrid) -> Float {
         guard origin.isFinitePoint, maxDistance.isFinite, maxDistance > 0,
               let axis = unit(direction), meshes.allSatisfy(\.isValid) else { return 0 }
-        let normalized = Point3(axis)
         var distance = maxDistance
-        var rayBounds = CollisionBounds()
-        rayBounds.include(origin)
-        rayBounds.include(origin + normalized * maxDistance)
-        for mesh in meshes where rayBounds.overlaps(mesh.bounds, padding: 0) {
+        let start = Vector(origin)
+        for mesh in meshes {
             if mesh.contains(origin) { return 0 }
-            for triangle in mesh.triangles where rayBounds.overlaps(triangle.bounds, padding: 0) {
-                if let hit = rayTriangle(origin: origin, direction: normalized, triangle: triangle, maxDistance: distance) {
-                    distance = min(distance, hit)
+            _ = mesh.anyTriangle(from: start, to: start + axis * Double(distance), padding: 1e-9) { triangle in
+                let ray = Segment(start: start, end: start + axis * Double(distance))
+                if let contact = ray.faceContact(Vector(triangle.a), Vector(triangle.b), Vector(triangle.c), radius: 0) {
+                    distance = min(distance, Float(contact * Double(distance)))
                 }
+                return distance == 0
             }
         }
-        if grid.isFreeSweep(from: origin, to: origin + normalized * distance, radius: 0) { return distance }
-        var low: Float = 0
-        var high = distance
-        for _ in 0..<10 {
-            let midpoint = (low + high) * 0.5
-            if grid.isFreeSweep(from: origin, to: origin + normalized * midpoint, radius: 0) { low = midpoint }
-            else { high = midpoint }
-        }
-        return low
+        return distance
     }
 
     private static func clear(from: Point3, to: Point3, radius: Float, meshes: [CollisionMesh]) -> Bool {
+        guard from.isFinitePoint, to.isFinitePoint, radius.isFinite, radius >= 0 else { return false }
         let path = Segment(start: Vector(from), end: Vector(to))
-        var bounds = CollisionBounds()
-        bounds.include(from)
-        bounds.include(to)
-        let padding = radius + 0.00001
+        let padding = Double(radius) + 0.00001
         for mesh in meshes {
             guard mesh.isValid else { return false }
-            guard bounds.overlaps(mesh.bounds, padding: padding) else { continue }
             if mesh.contains(from) || mesh.contains(to) { return false }
-            for triangle in mesh.triangles where bounds.overlaps(triangle.bounds, padding: padding) {
-                if path.touches(triangle, radius: Double(padding)) { return false }
-            }
+            if mesh.anyTriangle(from: path.start, to: path.end, padding: padding, where: {
+                path.touches($0, radius: padding)
+            }) { return false }
         }
         return true
     }

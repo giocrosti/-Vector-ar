@@ -23,13 +23,13 @@
 ## Milestone 2
 
 - `ArenaCollision` verifica l'ordine delle intersezioni, il volume libero e lo sweep continuo sfera-triangolo. `CollisionMesh` contiene collider per anchor e per barriere virtuali orientate, con limiti spaziali per escludere geometrie lontane.
-- `ScanSessionDelegate` esegue le query sullo stesso serial executor delle mesh e della griglia, evitando letture incoerenti. Gli aggiornamenti geometrici sono limitati per anchor.
+- La ricostruzione pubblica snapshot immutabili. La BVH per anchor accelera i test geometrici di A* in background.
 - `PracticeSession` gestisce un drone, punteggio e tiro. Il raggio è generato dal centro effettivo del viewport AR; la visualizzazione del drone usa RealityKit e la sua occlusione ambientale.
-- `ArenaSafety` centralizza le condizioni che consentono il gioco. Un tracking limitato o un confine non sicuro attiva la pausa e rimuove il bersaglio finché l'utente riprende.
+- L’avvio rapido richiede tracking normale. La simulazione si congela durante una perdita breve e passa in pausa oltre due secondi o oltre mezzo metro fuori arena. Le entità restano presenti.
 
 ## Milestone 3
 
-- `ArenaNavigation` usa una ricerca A* tridimensionale limitata alle celle osservate, con verifica dei singoli collegamenti per il raggio e il margine del drone e semplificazione sicura del percorso.
+- `ArenaNavigation` usa una ricerca A* tridimensionale con preferenza per le celle osservate, con verifica dei singoli collegamenti per il raggio e il margine del drone e semplificazione sicura del percorso.
 - `DroneBehavior` decide azioni, percorso e ingaggio con una macchina a stati. `DroneMotion` calcola passi con accelerazione, decelerazione e separazione dagli altri droni.
 - `DroneAutonomy` conserva il percorso e lo invalida quando cambia l'obiettivo, la linea visiva o l'esecuzione di un passo non è sicura. Le rotazioni del modello sono interpolate.
 - I colpi del drone al giocatore passano attraverso lo stesso motore di verifica dei colpi del giocatore.
@@ -58,7 +58,7 @@
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.
-- Il motore tratterà spazio libero osservato, occupato e sconosciuto come stati distinti. Lo spazio sconosciuto resterà escluso da percorso e spawn.
+- Lo spazio sconosciuto è attraversabile per movimento, spawn e tiro. Solo mesh e barriere interrompono i raggi. Le raccolte richiedono spazio osservato libero.
 - Occlusione, collisioni continue e verifica dei colpi saranno sistemi separati con test mirati.
 - Il multiplayer è rinviato. Quando verrà richiesto, potrà riutilizzare i modelli e le configurazioni del Core; richiederà coordinate calibrate e host autorevole.
 

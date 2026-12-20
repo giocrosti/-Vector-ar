@@ -1,10 +1,12 @@
 import ARKit
+import Combine
 import RealityKit
 import Foundation
 import simd
 import VectorARCore
 
 struct PracticeSnapshot: Equatable {
+    var boundaryWarning = false
     var active = false
     var paused = false
     var finished = false
@@ -66,17 +68,20 @@ final class PracticeSession {
     private var rules = MatchRules(configuration: MatchConfiguration())
     private weak var view: ARView?
     private var worker: ScanSessionDelegate?
-    private var loop: Task<Void, Never>?
-    private var renderLoop: Task<Void, Never>?
-    private var lastRenderTime = 0.0
+    private var subscription: (any Cancellable)?
+    private var clock = SimulationClock()
+    private var world: (any WorldQueries)?
+    private var boundary: Float = 10
+    private var warned = false
+    private var blockedInput = false
+    private var simulationTime = 0.0
+    private var lastHUD = 0.0
     private var previousPlayerPosition: SIMD3<Float>?
     private var projectiles: [Int: EnemyProjectile] = [:]
     private var nextProjectileID = 0
     private var drones: [Int: ActiveDrone] = [:]
     private var epoch = 0
     private var nextSpawnTime = 0.0
-    private var lastTickTime = 0.0
-    private var shotInFlight = false
     private var fireHeld = false
     private var accessibilityCharge = false
     private var historyRecorded = false
@@ -110,25 +115,22 @@ final class PracticeSession {
         historyRecorded = false
         state = PracticeSnapshot(active: true, message: "Cerco spazio libero verificato per i droni.")
         nextSpawnTime = 0
-        lastTickTime = ProcessInfo.processInfo.systemUptime
-        publish()
-        lastRenderTime = lastTickTime
+        world = ARWorldQueries(view: view)
+        simulationTime = 0
+        lastHUD = 0
+        blockedInput = false
+        clock = SimulationClock()
         previousPlayerPosition = nil
         nextProjectileID = 0
-        renderLoop = Task { [weak self] in
-            while !Task.isCancelled {
-                guard self != nil else { return }
-                self?.renderFrame()
-                try? await Task.sleep(for: .milliseconds(16))
-            }
+        publish()
+        subscription = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
+            MainActor.assumeIsolated { self?.frame(seconds: event.deltaTime) }
         }
-        loop = Task { [weak self] in
-            while !Task.isCancelled {
-                guard self != nil else { return }
-                await self?.tick()
-                try? await Task.sleep(for: .seconds(self?.tuning.gameInterval ?? 0.09))
-            }
-        }
+    }
+
+    func setBoundary(radius: Float, warning: Bool) {
+        boundary = radius
+        warned = warning
     }
 
     func stop() {
@@ -139,10 +141,9 @@ final class PracticeSession {
             lastDiagnosticReport = diagnosticReport()
         }
         epoch += 1
-        loop?.cancel()
-        loop = nil
-        renderLoop?.cancel()
-        renderLoop = nil
+        subscription?.cancel()
+        subscription = nil
+        world = nil
         removeProjectiles()
         removeDrones(requeue: false)
         effects.disconnect()
@@ -162,10 +163,9 @@ final class PracticeSession {
             suspend(message: "Partita in pausa.")
         } else if safeToResume {
             state.paused = false
-            state.message = "Cerco spazio libero verificato."
-            nextSpawnTime = 0
-            lastTickTime = ProcessInfo.processInfo.systemUptime
-            lastRenderTime = lastTickTime
+            state.message = ""
+            clock = SimulationClock()
+            blockedInput = false
             previousPlayerPosition = nil
             audio.start()
             publish()
@@ -181,8 +181,6 @@ final class PracticeSession {
     private func suspend(message: String) {
         epoch += 1
         cancelInput()
-        removeDrones(requeue: true)
-        removeProjectiles()
         previousPlayerPosition = nil
         effects.clear()
         debugRenderer?.clearGame()
@@ -194,7 +192,7 @@ final class PracticeSession {
     }
 
     func beginFire() {
-        guard state.active, !state.paused, !rules.isFinished, !fireHeld else { return }
+        guard !blockedInput, state.active, !state.paused, !rules.isFinished, !fireHeld else { return }
         fireHeld = true
         if rules.configuration.weapon == .nova {
             rules.beginCharge()
@@ -243,45 +241,25 @@ final class PracticeSession {
     }
 
     private func submitShot() {
-        guard state.active, !state.paused, !rules.isFinished, !shotInFlight, let worker,
-              let view, let frame = view.session.currentFrame, case .normal = frame.camera.trackingState,
+        guard !blockedInput, state.active, !state.paused, !rules.isFinished, let world, let view,
               let ray = view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY)), rules.fire() else { return }
-        let range = rules.configuration.weapon.configuration.range
         let weapon = rules.configuration.weapon
-        feedback(.weapon(weapon), at: ray.origin + ray.direction * 0.2)
-        let target = drones.values.compactMap { drone -> (id: Int, center: SIMD3<Float>, radius: Float, distance: Float)? in
-            guard drone.visible, let distance = ArenaCollision.raySphere(origin: ray.origin, direction: ray.direction,
-                center: drone.position, radius: drone.radius, maxDistance: range) else { return nil }
-            return (drone.id, drone.position, drone.radius, distance)
+        let range = weapon.configuration.range
+        let direction = simd_normalize(ray.direction)
+        let wall = world.raycast(origin: ray.origin, direction: direction, length: range)
+        let target = drones.values.compactMap { drone -> (id: Int, distance: Float)? in
+            guard drone.visible, let distance = ArenaCollision.raySphere(origin: ray.origin, direction: direction,
+                center: drone.position, radius: drone.radius, maxDistance: wall ?? range) else { return nil }
+            return (drone.id, distance)
         }.min { $0.distance < $1.distance }
-        shotInFlight = true
+        let result: ShotResult = target != nil ? .hit : wall != nil ? .blocked : .miss
+        let distance = target?.distance ?? wall ?? range
+        let point = ray.origin + direction * distance
         state.shotSequence += 1
-        publish()
-        let currentEpoch = epoch
-        Task { [weak self] in
-            let result: ShotResult
-            let visualDistance: Float
-            if let target {
-                result = await worker.evaluateShot(origin: ray.origin, direction: ray.direction,
-                    center: target.center, radius: target.radius, maxDistance: range)
-                if result == .hit { visualDistance = target.distance }
-                else {
-                    visualDistance = await worker.traceVisualDistance(origin: ray.origin, direction: ray.direction,
-                        maxDistance: min(range, target.distance))
-                }
-            } else {
-                visualDistance = await worker.traceVisualDistance(origin: ray.origin, direction: ray.direction, maxDistance: range)
-                result = visualDistance < range - 0.03 ? .blocked : .miss
-            }
-            guard let self, self.epoch == currentEpoch, self.state.active, !self.state.paused,
-                  !self.rules.isFinished else { return }
-            self.shotInFlight = false
-            self.effects.beam(origin: ray.origin, direction: ray.direction, distance: visualDistance, weapon: weapon)
-            let point = ray.origin + simd_normalize(ray.direction) * visualDistance
-            self.noteDebugShot(DebugShotData(start: ray.origin, end: point, result: result,
-                hasImpact: visualDistance > 0.19 && result != .miss))
-            self.completeShot(result, targetID: target?.id, distance: target?.distance, impact: visualDistance > 0.19 ? point : nil)
-        }
+        feedback(.weapon(weapon), at: ray.origin + direction * 0.2)
+        effects.beam(origin: ray.origin, direction: direction, distance: distance, weapon: weapon)
+        noteDebugShot(DebugShotData(start: ray.origin, end: point, result: result, hasImpact: result != .miss))
+        completeShot(result, targetID: target?.id, distance: distance, impact: result == .miss ? nil : point)
     }
 
     private func completeShot(_ result: ShotResult, targetID: Int?, distance: Float?, impact: SIMD3<Float>?) {
@@ -299,13 +277,13 @@ final class PracticeSession {
                 feedback(.destroyed, at: drone.position)
             }
             if let targetID { removeDrone(targetID, requeue: false) }
-            nextSpawnTime = ProcessInfo.processInfo.systemUptime + 0.3
+            nextSpawnTime = simulationTime + 0.3
             state.message = "Bersaglio eliminato!"
         case .blocked:
             metrics.record("shot.blocked")
             if let impact { effects.impact(at: impact, blocked: true) }
             feedback(.blocked, at: impact)
-            state.message = "Colpo bloccato da una superficie o da spazio non verificato."
+            state.message = "Impatto sulla superficie."
         case .miss:
             state.message = "Colpo mancato."
         }
@@ -316,140 +294,132 @@ final class PracticeSession {
         fireHeld = false
         accessibilityCharge = false
         rules.cancelCharge()
-        if shotInFlight { rules.cancelShot() }
-        shotInFlight = false
     }
 
-    private func tick() async {
-        guard state.active, !state.paused, !rules.isFinished, let view, let worker,
-              let frame = view.session.currentFrame else { return }
-        guard case .normal = frame.camera.trackingState else { pauseForUnsafeTracking(); return }
-        let now = ProcessInfo.processInfo.systemUptime
-        defer { metrics.recordSimulation(milliseconds: (ProcessInfo.processInfo.systemUptime - now) * 1000) }
-        // Start timing at the first target or the first weapon action.
-        if !drones.isEmpty || rules.stats.elapsed > 0 || rules.stats.shots > 0 || rules.isCharging {
-            rules.update(deltaTime: Float(max(0, now - lastTickTime)))
-        }
-        lastTickTime = now
-        if rules.isFinished { finishMatch(); return }
-
-        if rules.configuration.weapon == .flux && fireHeld && rules.canFire { submitShot() }
-        if accessibilityCharge && rules.canFire { accessibilityCharge = false; submitShot() }
-
-        for projectile in projectiles.values { planProjectile(projectile, worker: worker, epoch: epoch) }
-        let t = frame.camera.transform
-        audio.updateListener(t)
-        let camera = SIMD3(t.columns.3.x, t.columns.3.y, t.columns.3.z)
-        let forward = -SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z)
-        let currentEpoch = epoch
-        let limit = min(rules.maxActiveDrones, tuning.maxActiveDrones)
-        if drones.count > limit {
-            for id in drones.keys.sorted(by: >).prefix(drones.count - limit) { removeDrone(id, requeue: true) }
-        }
-        if now >= nextSpawnTime, let kind = rules.nextDroneKind, drones.count < limit {
-            nextSpawnTime = now + 0.45
-            let position = await worker.findTarget(camera: camera, forward: forward, radius: kind.configuration.radius,
-                                                   margin: safetyMargin, otherDrones: obstacles(excluding: nil))
-            guard canAdvance(epoch: currentEpoch) else { return }
-            if let position, rules.nextDroneKind == kind, let logical = rules.spawnDrone() {
-                let drone = ActiveDrone(logical: logical, position: position, view: view)
-                drone.autonomy.acceleration = 2.8 * settings.droneAccelerationMultiplier
-                drones[drone.id] = drone
-                drone.orient(toward: camera, previous: position, deltaTime: 1)
-                state.message = logical.isBoss ? "Boss Titan nell’arena!" : "\(logical.kind.label) in arrivo."
-            } else if drones.isEmpty {
-                state.message = "Nessun volume libero verificato. Esplora altre aree in sicurezza."
+    private func frame(seconds: Double) {
+        guard state.active, !state.paused, !rules.isFinished, let view, let world else { return }
+        let started = ProcessInfo.processInfo.systemUptime
+        let tracking: Bool
+        if let frame = view.session.currentFrame, case .normal = frame.camera.trackingState { tracking = true }
+        else { tracking = false }
+        let steps = clock.advance(seconds: seconds, tracking: tracking)
+        guard tracking else {
+            if !blockedInput { cancelInput(); blockedInput = true }
+            if clock.lostTime > 2 {
+                metrics.record("pause.tracking")
+                suspend(message: "Tracking perso")
             }
+            previousPlayerPosition = nil
+            return
         }
-
-        for id in drones.keys.sorted() {
-            guard let drone = drones[id], canAdvance(epoch: currentEpoch) else { break }
-            await updateDrone(drone, camera: camera, worker: worker, epoch: currentEpoch)
+        let transform = view.cameraTransform.matrix
+        let c = transform.columns.3
+        let camera = SIMD3(c.x, c.y, c.z)
+        if max(abs(c.x), abs(c.z)) > boundary + 0.5 {
+            metrics.record("pause.boundary")
+            suspend(message: "Fuori arena. Rientra al centro.")
+            return
+        }
+        blockedInput = false
+        guard steps > 0 else { return }
+        let forward = -SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
+        let previous = previousPlayerPosition ?? camera
+        let dt = Float(SimulationClock.step)
+        for index in 0..<steps {
+            let from = previous + (camera - previous) * (Float(index) / Float(steps))
+            let to = previous + (camera - previous) * (Float(index + 1) / Float(steps))
+            simulationTime += SimulationClock.step
+            rules.update(deltaTime: dt)
             if rules.isFinished { finishMatch(); return }
+            if rules.configuration.weapon == .flux && fireHeld && rules.canFire { submitShot() }
+            if accessibilityCharge && rules.canFire { accessibilityCharge = false; submitShot() }
+            spawn(camera: to, forward: forward, view: view, world: world)
+            for drone in drones.values {
+                simulate(drone, camera: to, dt: dt, world: world)
+            }
+            advanceProjectiles(delta: dt, previous: from, camera: to, world: world)
+            if rules.isFinished { return }
         }
-        if let nearest = drones.values.min(by: { simd_distance(camera, $0.position) < simd_distance(camera, $1.position) }) {
-            let orientation = view.window?.windowScene?.interfaceOrientation ?? .landscapeRight
-            let screen = simd_inverse(frame.camera.viewMatrix(for: orientation))
-            let right = SIMD3(screen.columns.0.x, screen.columns.0.y, screen.columns.0.z)
-            let offset = nearest.position - camera
-            state.targetBearing = Double(atan2(simd_dot(offset, right), simd_dot(offset, forward)))
-        } else { state.targetBearing = nil }
-        refreshGameDebug(now: now, worker: worker, epoch: currentEpoch)
-        publish()
+        previousPlayerPosition = camera
+        let rendered = ProcessInfo.processInfo.systemUptime
+        metrics.recordSimulation(milliseconds: (rendered - started) * 1000)
+        audio.updateListener(transform)
+        let detail = tuning.preferredFPS == 60
+        for drone in drones.values {
+            DroneVisual.setDetail(drone.model, enabled: detail && simd_distance(camera, drone.position) < 3.5)
+            drone.renderFrame(deltaTime: dt * Float(steps), camera: camera, elapsed: rules.stats.elapsed,
+                now: simulationTime, detailed: detail && simd_distance(camera, drone.position) < 3.5, reduced: effects.reduced)
+        }
+        if simulationTime - lastHUD >= 0.05 {
+            lastHUD = simulationTime
+            if let nearest = drones.values.min(by: { simd_distance(camera, $0.position) < simd_distance(camera, $1.position) }) {
+                let right = SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z)
+                let offset = nearest.position - camera
+                state.targetBearing = Double(atan2(simd_dot(offset, right), simd_dot(offset, forward)))
+            }
+            if let worker { refreshGameDebug(now: simulationTime, worker: worker, epoch: epoch) }
+            publish()
+        }
+        metrics.recordRendering(milliseconds: (ProcessInfo.processInfo.systemUptime - rendered) * 1000)
     }
 
-    private func updateDrone(_ drone: ActiveDrone, camera: SIMD3<Float>, worker: ScanSessionDelegate, epoch currentEpoch: Int) async {
-        guard let logical = rules.drone(id: drone.id) else { removeDrone(drone.id, requeue: false); return }
-        let position = drone.position
-        let distance = simd_distance(camera, position)
-        if distance < 0.65 {
-            removeDrone(drone.id, requeue: true)
-            state.message = "Drone troppo vicino al giocatore. Cerco un nuovo punto."
+    private func spawn(camera: SIMD3<Float>, forward: SIMD3<Float>, view: ARView, world: any WorldQueries) {
+        guard simulationTime >= nextSpawnTime, let kind = rules.nextDroneKind,
+              drones.count < min(settings.maxActiveDrones, tuning.maxActiveDrones) else { return }
+        nextSpawnTime = simulationTime + 0.45
+        let radius = kind.configuration.radius
+        let horizontal = SIMD3<Float>(forward.x, 0, forward.z)
+        guard simd_length_squared(horizontal) > 0.01 else { return }
+        let axis = simd_normalize(horizontal)
+        let side = SIMD3<Float>(-axis.z, 0, axis.x)
+        for offset: Float in [-0.7, 0.7, 0, 1.4, -1.4] {
+            let point = camera + axis * 2.5 + side * offset
+            guard drones.values.allSatisfy({ simd_distance(point, $0.position) > radius + $0.radius + 0.2 }),
+                  world.clear(camera, point), !world.overlaps(point, radius: radius),
+                  let logical = rules.spawnDrone() else { continue }
+            let drone = ActiveDrone(logical: logical, position: point, view: view)
+            drone.autonomy.acceleration = 2.8 * settings.droneAccelerationMultiplier
+            drones[drone.id] = drone
+            drone.orient(toward: camera, previous: point, deltaTime: 1)
             return
         }
-        let endpoint = drone.motionEnd
-        let observation = await worker.observeDrone(position: position, approvedEnd: endpoint, camera: camera,
-            radius: drone.radius, margin: safetyMargin)
-        guard canAdvance(epoch: currentEpoch), drones[drone.id] === drone else { return }
-        guard observation.available else {
-            drone.stopMotion()
-            drone.clearAttack()
-            drone.autonomy.clearRoute()
-            return
-        }
-        guard observation.currentClear else { removeDrone(drone.id, requeue: true); return }
-        if !observation.motionClear {
-            metrics.record("drone.stopped.geometry")
-            drone.stopMotion()
-            drone.autonomy.clearRoute()
-        }
+    }
 
+    private func simulate(_ drone: ActiveDrone, camera: SIMD3<Float>, dt: Float, world: any WorldQueries) {
+        guard let logical = rules.drone(id: drone.id) else { return }
+        let distance = simd_distance(camera, drone.position)
+        let line = world.clear(drone.position, camera)
+        let (decision, _) = drone.autonomy.update(now: simulationTime, distance: distance, lineOfSight: line)
         drone.updateVisibility(camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id))
-        DroneVisual.setDetail(drone.model, enabled: tuning.preferredFPS == 60 && distance < 3.5)
         DroneVisual.setShield(drone.model, active: logical.shield > 0)
-        let now = ProcessInfo.processInfo.systemUptime
-        let (decision, delta) = drone.autonomy.update(now: now, distance: distance, lineOfSight: observation.lineOfSight)
-        drone.autonomy.replanIfPlayerMoved(camera)
-        let canAttack = observation.lineOfSight && drone.visible && rules.configuration.mode != .training && !rules.attacksDisabled
-        if !canAttack {
+        if rules.attacksDisabled || !drone.visible {
             drone.clearAttack()
         } else if let deadline = drone.attackDeadline {
-            if now >= deadline {
+            if simulationTime >= deadline {
                 drone.clearAttack()
-                launchProjectile(from: drone, toward: camera, damage: logical.attackDamage, worker: worker)
+                if line { launchProjectile(from: drone, toward: camera, damage: logical.attackDamage) }
             }
-        } else if decision.wantsFire && drones.values.filter({ $0.attackDeadline != nil }).count < settings.maxSimultaneousAttackers {
-            drone.beginAttack(at: now, duration: 0.45)
+        } else if decision.wantsFire && line && drones.values.filter({ $0.attackDeadline != nil }).count < settings.maxSimultaneousAttackers {
+            drone.beginAttack(at: simulationTime, duration: 0.6)
         }
-
         let speed = decision.speed * logical.speed * rules.speedMultiplier * settings.droneSpeedMultiplier
-        guard speed > 0 else {
-            drone.stopMotion()
-            return
-        }
-        let otherDrones = obstacles(excluding: drone.id)
-        let extensionStart = drone.autonomy.continuationStart(from: drone.motionEnd)
-        if (drone.autonomy.route.isEmpty || extensionStart != nil)
-            && !drone.isPlanning && now >= drone.autonomy.nextPlanTime {
-            requestPath(for: drone, camera: camera, worker: worker, others: otherDrones, epoch: currentEpoch)
-        }
-        guard drone.canQueueMotion else { return }
+        guard speed > 0, drone.canQueueMotion else { return }
         let from = drone.motionEnd
-        let duration = min(0.30, max(0.09, delta * 1.25))
-        guard let proposed = drone.autonomy.propose(from: from, speed: speed, deltaTime: duration,
-            radius: drone.radius + safetyMargin, otherDrones: otherDrones), proposed != from else { return }
-        let allowed = await worker.canMoveTarget(from: from, to: proposed, radius: drone.radius, margin: safetyMargin)
-        guard canAdvance(epoch: currentEpoch), drones[drone.id] === drone,
-              simd_distance(from, drone.motionEnd) < 0.002 else { return }
-        let separation = simd_distance(camera, proposed)
-        if allowed && (separation >= 0.8 || separation > simd_distance(camera, from)) {
-            _ = drone.queueMotion(to: proposed, duration: duration)
-        } else {
-            drone.autonomy.clearRoute()
+        if drone.autonomy.route.isEmpty {
+            let offset = from - camera
+            let side = SIMD3<Float>(-offset.z, 0, offset.x)
+            let goal = from + (distance < 1 ? offset * 1.5 : side * 0.45) + SIMD3(0, 0.1, 0)
+            drone.autonomy.appendRoute([goal], player: camera, startingAt: from, from: from)
         }
+        guard let point = drone.autonomy.propose(from: from, speed: speed, deltaTime: dt,
+              radius: drone.radius, otherDrones: obstacles(excluding: drone.id)) else { return }
+        if world.blocked(from: from, to: point, radius: drone.radius) {
+            metrics.record("drone.stopped.geometry")
+            drone.autonomy.clearRoute()
+        } else { _ = drone.queueMotion(to: point, duration: dt) }
     }
 
-    private func launchProjectile(from drone: ActiveDrone, toward camera: SIMD3<Float>, damage: Float, worker: ScanSessionDelegate) {
+    private func launchProjectile(from drone: ActiveDrone, toward camera: SIMD3<Float>, damage: Float) {
         guard projectiles.count < 12, let view else { return }
         let offset = camera - drone.position
         let distance = simd_length(offset)
@@ -466,52 +436,14 @@ final class PracticeSession {
         guard let projectile = EnemyProjectile(id: nextProjectileID, origin: origin, direction: direction,
             speed: speed * settings.enemyProjectileSpeedMultiplier, maxDistance: min(5, distance + 0.8), damage: damage, view: view) else { return }
         projectiles[projectile.id] = projectile
-        planProjectile(projectile, worker: worker, epoch: epoch)
         audio.play(.enemy, at: origin)
     }
 
-    private func planProjectile(_ projectile: EnemyProjectile, worker: ScanSessionDelegate, epoch currentEpoch: Int) {
-        guard !projectile.isPlanning, !projectile.blockedAtEnd, projectile.approvedDistance < 0.75 else { return }
-        let distance = min(1.0, projectile.remainingDistance - projectile.approvedDistance)
-        guard distance > 0.0001 else { return }
-        let start = projectile.approvedEnd
-        let end = start + projectile.direction * distance
-        let radius = projectile.radius
-        projectile.isPlanning = true
-        Task { [weak self, weak projectile] in
-            let allowed = await worker.approveProjectile(from: start, to: end, radius: radius)
-            guard let self, let projectile, self.canAdvance(epoch: currentEpoch),
-                  self.projectiles[projectile.id] === projectile else { return }
-            if let allowed {
-                projectile.approve(from: start, requestedDistance: distance, allowedDistance: allowed)
-            } else {
-                projectile.isPlanning = false
-            }
-        }
-    }
-
-    private func renderFrame() {
-        let now = ProcessInfo.processInfo.systemUptime
-        let delta = Float(min(0.05, max(0, now - lastRenderTime)))
-        lastRenderTime = now
-        guard delta > 0, state.active, !state.paused, !rules.isFinished,
-              let frame = view?.session.currentFrame else { return }
-        guard case .normal = frame.camera.trackingState else { pauseForUnsafeTracking(); return }
-        defer { metrics.recordRendering(milliseconds: (ProcessInfo.processInfo.systemUptime - now) * 1000) }
-        let translation = frame.camera.transform.columns.3
-        let camera = SIMD3(translation.x, translation.y, translation.z)
-        let previous = previousPlayerPosition ?? camera
-        previousPlayerPosition = camera
-        let detailed = tuning.preferredFPS == 60
-        let reduced = effects.reduced
-        for drone in drones.values {
-            drone.renderFrame(deltaTime: delta, camera: camera, elapsed: Float(now - lastTickTime) + rules.stats.elapsed,
-                now: now, detailed: detailed && simd_distance(camera, drone.position) < 3.5, reduced: reduced)
-        }
+    private func advanceProjectiles(delta: Float, previous: SIMD3<Float>, camera: SIMD3<Float>, world: any WorldQueries) {
         var changed = false
         for projectile in Array(projectiles.values) {
             let start = projectile.position
-            let result = projectile.step(deltaTime: delta, playerFrom: previous, playerTo: camera)
+            let result = projectile.step(deltaTime: delta, playerFrom: previous, playerTo: camera, world: world)
             switch result {
             case .flying:
                 continue
@@ -540,28 +472,6 @@ final class PracticeSession {
         projectiles.removeAll(keepingCapacity: true)
     }
 
-    private func requestPath(for drone: ActiveDrone, camera: SIMD3<Float>, worker: ScanSessionDelegate,
-                             others: [DroneObstacle], epoch currentEpoch: Int) {
-        let start = drone.autonomy.continuationStart(from: drone.motionEnd) ?? drone.motionEnd
-        let decisionState = drone.autonomy.state
-        let radius = drone.radius
-        drone.isPlanning = true
-        drone.autonomy.nextPlanTime = ProcessInfo.processInfo.systemUptime + 0.35
-        Task { [weak self, weak drone] in
-            let path = await worker.planTargetPath(from: start, player: camera, state: decisionState,
-                                                      radius: radius, margin: 0.06, otherDrones: others)
-            guard let self, let drone, self.drones[drone.id] === drone else { return }
-            drone.isPlanning = false
-            guard self.canAdvance(epoch: currentEpoch), drone.autonomy.state == decisionState, let path else { return }
-            let endpoint = drone.motionEnd
-            drone.autonomy.appendRoute(path, player: camera, startingAt: start, from: endpoint)
-        }
-    }
-
-    private func canAdvance(epoch currentEpoch: Int) -> Bool {
-        epoch == currentEpoch && state.active && !state.paused && !rules.isFinished && !Task.isCancelled
-    }
-
     private func obstacles(excluding id: Int?) -> [DroneObstacle] {
         drones.values.filter { $0.id != id }.flatMap { drone in
             let center = DroneObstacle(center: drone.position, radius: drone.radius + safetyMargin)
@@ -582,10 +492,9 @@ final class PracticeSession {
     private func finishMatch() {
         epoch += 1
         cancelInput()
-        loop?.cancel()
-        loop = nil
-        renderLoop?.cancel()
-        renderLoop = nil
+        subscription?.cancel()
+        subscription = nil
+        world = nil
         removeProjectiles()
         removeDrones(requeue: false)
         effects.clear()
@@ -656,6 +565,7 @@ final class PracticeSession {
 
     private func publish() {
         let stats = rules.stats
+        state.boundaryWarning = warned
         state.finished = rules.isFinished
         state.hasTarget = !drones.isEmpty
         state.activeDrones = drones.count

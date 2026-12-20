@@ -3,8 +3,9 @@ import Metal
 import simd
 import VectorARCore
 
-/// A value copy of one anchor. No ARKit/Metal buffer outlives its callback.
-struct WorldMesh {
+/// A value copy of one retained anchor, built by the mesh worker.
+/// No ARKit or Metal references escape the conversion.
+struct WorldMesh: Sendable {
     let vertices: [SIMD3<Float>]
     let triangleIndices: [UInt32]
     let surfaces: Set<String>

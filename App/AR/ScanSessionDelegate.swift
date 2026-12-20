@@ -3,11 +3,35 @@ import Foundation
 import VectorARCore
 import simd
 
-/// ARKit delivers every callback on this serial queue. Commands from the UI are
-/// enqueued there too. Only immutable snapshots leave the queue, never ARFrames.
+/// ARKit callbacks and grid mutations share the scan queue. Mesh conversion is
+/// budgeted on a worker and navigation consumes immutable snapshots.
 final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "it.vectorar.scan", qos: .userInitiated)
+    private let meshQueue = DispatchQueue(label: "it.vectorar.mesh", qos: .userInitiated)
     private let navigationQueue = DispatchQueue(label: "it.vectorar.navigation", qos: .userInitiated)
+    private let snapshotLock = NSLock()
+    private var publishedEnvironment: EnvironmentSnapshot?
+    var gridSnapshot: ScanOccupancyGrid? {
+        snapshotLock.withLock { publishedEnvironment?.grid }
+    }
+
+    private struct EnvironmentSnapshot: Sendable {
+        let grid: ScanOccupancyGrid
+        let colliders: [CollisionMesh]
+        let pathBudget: Int
+    }
+
+    /// Retains ARKit's anchor and its geometry until the single worker batch copies it.
+    private struct PendingMeshUpdate: @unchecked Sendable {
+        let anchor: ARMeshAnchor
+        let requestedAt: TimeInterval
+    }
+
+    /// At most one frame is retained for deferred depth processing, on the scan queue.
+    private struct DepthWork: @unchecked Sendable {
+        let frame: ARFrame
+        let step: Int
+    }
     private let publish: @MainActor @Sendable (Int, ScanSnapshot) -> Void
     private let profile: GraphicsProfile
     private var tuning: PerformanceTuning
@@ -19,7 +43,11 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
     private var barrierCells: Set<SIMD3<Int>> = []
     private var barrierColliders: [CollisionMesh] = []
     private var lastMeshUpdate: [UUID: TimeInterval] = [:]
-    private var pendingMeshUpdates: [UUID: TimeInterval] = [:]
+    private var pendingMeshUpdates: [UUID: PendingMeshUpdate] = [:]
+    private var inFlightMeshes: [UUID: TimeInterval] = [:]
+    private var meshJobRunning = false
+    private var depthJobRunning = false
+    private var lastGridPublish = -Double.infinity
     private var observedAngles: Set<Int> = []
     private var lastSample = -Double.infinity
     private var lastDepth = -Double.infinity
@@ -67,6 +95,7 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
                 interrupted = false
                 startRecovery()
             }
+            lastGridPublish = -.infinity
             lastReport = -.infinity
         }
     }
@@ -93,6 +122,8 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         normalSince = nil
         fpsStart = nil
         lastDepth = -.infinity
+        lastGridPublish = -.infinity
+        snapshotLock.withLock { publishedEnvironment = nil }
         lastReport = -.infinity
         status.suspend("Rilocalizzazione", "Inquadra una zona già scansionata.")
     }
@@ -127,20 +158,12 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
 
     private func update(_ anchors: [ARAnchor]) {
         guard !failed, !interrupted, !recovering else { return }
+        let now = ProcessInfo.processInfo.systemUptime
         for anchor in anchors {
             if let mesh = anchor as? ARMeshAnchor {
-                let now = ProcessInfo.processInfo.systemUptime
-                if let last = lastMeshUpdate[anchor.identifier], now - last < tuning.meshInterval {
-                    if pendingMeshUpdates[anchor.identifier] == nil { pendingMeshUpdates[anchor.identifier] = now }
-                    continue
-                }
-                lastMeshUpdate[anchor.identifier] = now
-                pendingMeshUpdates.removeValue(forKey: anchor.identifier)
-                let copy = WorldMesh(mesh)
-                meshes[anchor.identifier] = copy
-                if let copy {
-                    for vertex in copy.vertices { grid.markOccupied(at: vertex) }
-                }
+                let id = anchor.identifier
+                let requestedAt = pendingMeshUpdates[id]?.requestedAt ?? now
+                pendingMeshUpdates[id] = PendingMeshUpdate(anchor: mesh, requestedAt: requestedAt)
             } else if let plane = anchor as? ARPlaneAnchor {
                 planes[anchor.identifier] = plane.alignment
             }
@@ -152,9 +175,62 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             meshes.removeValue(forKey: anchor.identifier)
             lastMeshUpdate.removeValue(forKey: anchor.identifier)
             pendingMeshUpdates.removeValue(forKey: anchor.identifier)
+            inFlightMeshes.removeValue(forKey: anchor.identifier)
             planes.removeValue(forKey: anchor.identifier)
         }
         // Historical occupied evidence stays blocked until a fresh scan.
+    }
+
+    private func processMeshBudget() {
+        guard !meshJobRunning, !pendingMeshUpdates.isEmpty else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let budget = tuning.preferredFPS == 30 ? 2 : 5
+        let eligible = pendingMeshUpdates.filter { now - (lastMeshUpdate[$0.key] ?? -.infinity) >= tuning.meshInterval }
+            .sorted { $0.value.requestedAt < $1.value.requestedAt }
+        let batch = eligible.prefix(budget).map { $0.value }
+        guard !batch.isEmpty else { return }
+        for request in batch {
+            let id = request.anchor.identifier
+            pendingMeshUpdates.removeValue(forKey: id)
+            lastMeshUpdate[id] = now
+            inFlightMeshes[id] = request.requestedAt
+        }
+        meshJobRunning = true
+        meshQueue.async { [self] in
+            let copies = batch.map { (id: $0.anchor.identifier, mesh: WorldMesh($0.anchor)) }
+            queue.async { [self] in
+                defer { meshJobRunning = false }
+                for (id, copy) in copies {
+                    // A removed anchor or a reset must never be restored by a late worker result.
+                    guard inFlightMeshes.removeValue(forKey: id) != nil,
+                          !failed, !interrupted, !recovering else { continue }
+                    meshes[id] = copy
+                    if let copy {
+                        for vertex in copy.vertices { grid.markOccupied(at: vertex) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func scheduleDepth(_ frame: ARFrame) {
+        guard !depthJobRunning else { return }
+        depthJobRunning = true
+        let work = DepthWork(frame: frame, step: tuning.depthStep)
+        queue.async { [self] in
+            defer { depthJobRunning = false }
+            guard !failed, !interrupted, !recovering, status.isTrackingNormal else { return }
+            let c = work.frame.camera.transform.columns.3
+            let camera = SIMD3(c.x, c.y, c.z)
+            DepthSampler.sample(work.frame, step: work.step) { point in
+                grid.observe(camera: camera, surface: point)
+                lastDepth = work.frame.timestamp
+                let ray = point - camera
+                guard ray.x * ray.x + ray.z * ray.z > 0.25 else { return }
+                let angle = atan2(ray.x, -ray.z) / (Float.pi / 12)
+                observedAngles.insert((Int(floor(angle)) + 27) % 24)
+            }
+        }
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -195,6 +271,7 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             meshes.removeAll(keepingCapacity: true)
             lastMeshUpdate.removeAll(keepingCapacity: true)
             pendingMeshUpdates.removeAll(keepingCapacity: true)
+            inFlightMeshes.removeAll(keepingCapacity: true)
             planes.removeAll(keepingCapacity: true)
             update(frame.anchors)
         }
@@ -207,30 +284,15 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             fail("Temperatura critica. Lascia raffreddare l’iPhone e reimposta la scansione.")
             return
         }
-        if !pendingMeshUpdates.isEmpty {
-            let uptime = ProcessInfo.processInfo.systemUptime
-            let currentIDs = Set(frame.anchors.map(\.identifier))
-            for id in Array(pendingMeshUpdates.keys) where !currentIDs.contains(id) {
-                pendingMeshUpdates.removeValue(forKey: id)
-            }
-            let eligible = pendingMeshUpdates.keys.filter { uptime - (lastMeshUpdate[$0] ?? 0) >= tuning.meshInterval }
-                .sorted { pendingMeshUpdates[$0, default: 0] < pendingMeshUpdates[$1, default: 0] }
-            let budget = tuning.preferredFPS == 30 ? 2 : 5
-            let ids = Set(eligible.prefix(budget))
-            if !ids.isEmpty { update(frame.anchors.filter { ids.contains($0.identifier) }) }
-        }
+        processMeshBudget()
         let c = frame.camera.transform.columns.3
-        let camera = SIMD3(c.x, c.y, c.z)
-        if now - lastSample >= tuning.scanInterval {
+        if now - lastSample >= tuning.scanInterval && !depthJobRunning {
             lastSample = now
-            DepthSampler.sample(frame, step: tuning.depthStep) { point in
-                grid.observe(camera: camera, surface: point)
-                lastDepth = now
-                let ray = point - camera
-                guard ray.x * ray.x + ray.z * ray.z > 0.25 else { return }
-                let angle = atan2(ray.x, -ray.z) / (Float.pi / 12)
-                observedAngles.insert((Int(floor(angle)) + 27) % 24)
-            }
+            scheduleDepth(frame)
+        }
+        if now - lastGridPublish >= 0.4 {
+            publishEnvironment()
+            lastGridPublish = now
         }
         guard now - lastReport >= 0.25 else { return }
         lastReport = now
@@ -247,7 +309,7 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         }
         status.boundaryWarning = max(abs(c.x), abs(c.z)) >= status.arenaRadius - 0.4
         status.geometryFresh = isGeometryFresh
-        summarize(hasDepth: now - lastDepth < 1)
+        summarize(hasDepth: now - lastDepth < 1, withinArena: max(abs(c.x), abs(c.z)) <= status.arenaRadius)
         status.canSaveEnvironment = status.geometryFresh && frame.worldMappingStatus == .mapped && status.triangleCount > 0 && now - lastDepth < 1
         report()
     }
@@ -273,7 +335,7 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         frameCount = 0
     }
 
-    private func summarize(hasDepth: Bool) {
+    private func summarize(hasDepth: Bool, withinArena: Bool) {
         let summary = grid.summary
         let blocked = barrierCells.lazy.filter { [self] cell in
             let center = (SIMD3<Float>(cell) + SIMD3<Float>(repeating: 0.5)) * grid.resolution
@@ -298,16 +360,15 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         }
 
         status.isReady = false
-        if status.boundaryWarning {
+        if status.quickPlay && withinArena {
+            status.isReady = true
+            status.instruction = status.boundaryWarning ? "Sei vicino al limite dell’arena. Controlla lo spazio." : "Rilevamento in tempo reale"
+        } else if status.boundaryWarning {
             status.instruction = "Sei vicino al limite dell’arena o oltre. Fermati e controlla lo spazio."
         } else if !status.geometryFresh {
             status.instruction = "Geometria in aggiornamento. Attendi prima di giocare."
         } else if !hasDepth {
             status.instruction = "Inquadra una superficie opaca entro 5 metri."
-        } else if status.quickPlay {
-            status.isReady = ArenaSafety.localSpaceReady(freshGeometry: status.geometryFresh,
-                recentDepth: hasDepth, freeCells: status.freeCells)
-            status.instruction = status.isReady ? "Rilevamento in tempo reale" : "Inquadra uno spazio libero."
         } else if !surfaces.contains("Pavimento") && !horizontal {
             status.instruction = "Inquadra il pavimento."
         } else if !surfaces.contains("Parete") && !vertical {
@@ -326,112 +387,20 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         DispatchQueue.main.async { [publish, revision, status] in publish(revision, status) }
     }
 
-    // Physics queries run on the same queue as depth and mesh ingestion so every
-    // result uses a consistent generation of the observed environment.
     private var isGeometryFresh: Bool {
         let now = ProcessInfo.processInfo.systemUptime
-        return pendingMeshUpdates.values.allSatisfy { now - $0 <= max(0.35, tuning.meshInterval * 2.5) }
-    }
-
-    private var canEvaluateArena: Bool {
-        status.safety.allowsPlay && !failed && !interrupted && !recovering && isGeometryFresh
+        let limit = max(0.35, tuning.meshInterval * 2.5)
+        return pendingMeshUpdates.values.allSatisfy { now - $0.requestedAt <= limit }
+            && inFlightMeshes.values.allSatisfy { now - $0 <= limit }
     }
 
     private var collisionMeshes: [CollisionMesh] {
         meshes.values.map(\.collider) + barrierColliders
     }
 
-    func findTarget(camera: SIMD3<Float>, forward: SIMD3<Float>, radius: Float, margin: Float,
-                    otherDrones: [DroneObstacle] = []) async -> SIMD3<Float>? {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                guard canEvaluateArena else { continuation.resume(returning: nil); return }
-                let horizontal = SIMD3<Float>(forward.x, 0, forward.z)
-                guard simd_length_squared(horizontal) > 0.04 else { continuation.resume(returning: nil); return }
-                let ahead = simd_normalize(horizontal)
-                let side = SIMD3<Float>(-ahead.z, 0, ahead.x)
-                let colliders = collisionMeshes
-                let distances: [Float] = [2.2, 1.8, 1.4, 2.8, 1.1]
-                let flank: Float = otherDrones.isEmpty ? -1 : 1
-                let offsets: [Float] = [0.6 * flank, -0.6 * flank, 0.3 * flank, -0.3 * flank, 0, -0.9, 0.9]
-                let heights: [Float] = [0, -0.2, 0.2, 0.4, -0.4]
-                for distance in distances {
-                    for offset in offsets {
-                        for height in heights {
-                            let point = camera + ahead * distance + side * offset + SIMD3(0, height, 0)
-                            guard otherDrones.allSatisfy({ simd_distance(point, $0.center) > radius + margin + $0.radius }) else { continue }
-                            guard ArenaCollision.canMove(from: point, to: point, radius: radius, margin: margin, meshes: colliders, grid: grid) else { continue }
-                            let visible = ArenaCollision.shot(origin: camera, direction: point - camera,
-                                targetCenter: point, targetRadius: radius, meshes: colliders, grid: grid, maxDistance: 5)
-                            if visible == .hit {
-                                continuation.resume(returning: point)
-                                return
-                            }
-                        }
-                    }
-                }
-                continuation.resume(returning: nil)
-            }
-        }
-    }
-
-    func canMoveTarget(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float, margin: Float) async -> Bool {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                continuation.resume(returning: canEvaluateArena && ArenaCollision.canMove(
-                    from: from, to: to, radius: radius, margin: margin, meshes: collisionMeshes, grid: grid
-                ))
-            }
-        }
-    }
-
-    func observeDrone(position: SIMD3<Float>, approvedEnd: SIMD3<Float>, camera: SIMD3<Float>,
-                      radius: Float, margin: Float) async -> DroneEnvironmentObservation {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                guard canEvaluateArena else {
-                    continuation.resume(returning: DroneEnvironmentObservation(available: false, currentClear: false, motionClear: false, lineOfSight: false))
-                    return
-                }
-                let colliders = collisionMeshes
-                let currentClear = ArenaCollision.canMove(from: position, to: position, radius: radius, margin: margin, meshes: colliders, grid: grid)
-                let moving = simd_distance(position, approvedEnd) > 0.002
-                let motionClear = currentClear && (!moving || ArenaCollision.canMove(from: position, to: approvedEnd, radius: radius, margin: margin, meshes: colliders, grid: grid))
-                let line = currentClear && ArenaCollision.shot(origin: position, direction: camera - position,
-                    targetCenter: camera, targetRadius: 0.18, meshes: colliders, grid: grid, maxDistance: 5) == .hit
-                continuation.resume(returning: DroneEnvironmentObservation(available: true, currentClear: currentClear, motionClear: motionClear, lineOfSight: line))
-            }
-        }
-    }
-
-    func approveProjectile(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float) async -> Float? {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                guard canEvaluateArena else { continuation.resume(returning: nil); return }
-                continuation.resume(returning: ArenaCollision.projectileTravelDistance(from: from, to: to,
-                    radius: radius, meshes: collisionMeshes, grid: grid))
-            }
-        }
-    }
-
-    func evaluateShot(origin: SIMD3<Float>, direction: SIMD3<Float>, center: SIMD3<Float>, radius: Float, maxDistance: Float = 5) async -> ShotResult {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                guard canEvaluateArena else { continuation.resume(returning: .blocked); return }
-                continuation.resume(returning: ArenaCollision.shot(origin: origin, direction: direction,
-                    targetCenter: center, targetRadius: radius, meshes: collisionMeshes, grid: grid, maxDistance: maxDistance))
-            }
-        }
-    }
-
-    func traceVisualDistance(origin: SIMD3<Float>, direction: SIMD3<Float>, maxDistance: Float) async -> Float {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                guard canEvaluateArena else { continuation.resume(returning: 0); return }
-                continuation.resume(returning: ArenaCollision.visibleRayLength(origin: origin, direction: direction,
-                    maxDistance: maxDistance, meshes: collisionMeshes, grid: grid))
-            }
-        }
+    private func publishEnvironment() {
+        let snapshot = EnvironmentSnapshot(grid: grid, colliders: collisionMeshes, pathBudget: tuning.pathBudget)
+        snapshotLock.withLock { publishedEnvironment = snapshot }
     }
 
     func debugGeometry(options: GameDebugOptions, around center: SIMD3<Float>) async -> EnvironmentDebugData {
@@ -481,70 +450,18 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
     func debugClearance(at position: SIMD3<Float>) async -> Float {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
-                guard canEvaluateArena else { continuation.resume(returning: 0); return }
+                guard status.isTrackingNormal, !failed, !interrupted, !recovering else { continuation.resume(returning: 0); return }
                 continuation.resume(returning: ArenaCollision.verifiedClearance(at: position, meshes: collisionMeshes, grid: grid))
             }
         }
     }
 
-    func planTargetPath(from position: SIMD3<Float>, player: SIMD3<Float>, state: DroneState,
-                        radius: Float, margin: Float, otherDrones: [DroneObstacle] = []) async -> [SIMD3<Float>]? {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                guard canEvaluateArena else { continuation.resume(returning: nil); return }
-                let observed = grid
-                let colliders = collisionMeshes + otherDrones.map {
-                    CollisionMesh.box(center: $0.center, size: SIMD3(repeating: $0.radius * 2), yaw: 0)
-                }
-                let pathBudget = tuning.pathBudget
-                // Path search uses immutable values on its own queue. Every step
-                // is revalidated against live observations before execution.
-                navigationQueue.async {
-                    let delta = position - player
-                    let away = SIMD3<Float>(delta.x, 0, delta.z)
-                    let axis = simd_length_squared(away) > 0.001 ? simd_normalize(away) : SIMD3<Float>(1, 0, 0)
-                    let side = SIMD3<Float>(-axis.z, 0, axis.x)
-                    var directions: [SIMD3<Float>] = [axis, side, -side, -axis,
-                        simd_normalize(axis + side), simd_normalize(axis - side),
-                        simd_normalize(-axis + side), simd_normalize(-axis - side)]
-                    if state == .engage { directions.swapAt(0, 1) }
-                    let center = state == .search || state == .reposition ? player : position
-                    let radii: [Float] = state == .search || state == .reposition ? [1.5, 2.2] : [1.1, 0.65, 0.35]
-                    let firstHeight: Float = position.y > player.y ? -0.24 : 0.24
-                    let verticalOffsets: [Float] = [firstHeight, 0, -firstHeight]
-                    var attemptedRoutes = 0
-                    for range in radii {
-                        for direction in directions {
-                            for height in verticalOffsets {
-                                let goal = center + direction * range + SIMD3(0, height, 0)
-                                guard simd_distance(goal, player) >= 1.0,
-                                      ArenaCollision.canMove(from: goal, to: goal, radius: radius, margin: margin,
-                                                             meshes: colliders, grid: observed) else { continue }
-                                if state == .evade && simd_distance(goal, player) <= simd_distance(position, player) { continue }
-                                if state == .search || state == .reposition || state == .engage || state == .reload {
-                                    let line = ArenaCollision.shot(origin: goal, direction: player - goal,
-                                        targetCenter: player, targetRadius: 0.15, meshes: colliders, grid: observed, maxDistance: 5)
-                                    if state == .reload {
-                                        guard line == .blocked else { continue }
-                                    } else {
-                                        guard line == .hit && simd_distance(goal, player) >= 1.2 && simd_distance(goal, player) <= 4 else { continue }
-                                    }
-                                }
-                                attemptedRoutes += 1
-                                if let path = ArenaNavigation.path(from: position, to: goal, radius: radius, margin: margin,
-                                                                   meshes: colliders, grid: observed, maxExpandedNodes: pathBudget), !path.isEmpty {
-                                    continuation.resume(returning: path)
-                                    return
-                                }
-                                if attemptedRoutes >= 4 {
-                                    continuation.resume(returning: nil)
-                                    return
-                                }
-                            }
-                        }
-                    }
-                    continuation.resume(returning: nil)
-                }
+    func planPath(from position: SIMD3<Float>, to goal: SIMD3<Float>, radius: Float) async -> [SIMD3<Float>]? {
+        guard let snapshot = snapshotLock.withLock({ publishedEnvironment }) else { return nil }
+        return await withCheckedContinuation { continuation in
+            navigationQueue.async {
+                continuation.resume(returning: ArenaNavigation.path(from: position, to: goal, radius: radius,
+                    margin: 0.04, meshes: snapshot.colliders, grid: snapshot.grid, maxExpandedNodes: snapshot.pathBudget))
             }
         }
     }

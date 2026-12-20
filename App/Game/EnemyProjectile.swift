@@ -8,7 +8,7 @@ enum ProjectileStepResult {
     case flying, hit, blocked, expired
 }
 
-/// A fixed-direction enemy bolt. Only a previously certified segment may be traversed.
+/// A fixed-direction enemy bolt. Each frame sweeps to the nearest surface.
 @MainActor
 final class EnemyProjectile {
     let id: Int
@@ -16,16 +16,10 @@ final class EnemyProjectile {
     let anchor: AnchorEntity
     private let visual: Entity
     private var flight: ProjectileFlight
-    private let expiresAt: Double
-    private(set) var approvedEnd: SIMD3<Float>
-    private(set) var blockedAtEnd = false
-    var isPlanning = false
-
     var position: SIMD3<Float> { flight.position }
     var direction: SIMD3<Float> { flight.direction }
     var radius: Float { flight.radius }
     var remainingDistance: Float { flight.remainingDistance }
-    var approvedDistance: Float { simd_distance(position, approvedEnd) }
 
     init?(id: Int, origin: SIMD3<Float>, direction: SIMD3<Float>, speed: Float,
           maxDistance: Float, damage: Float, view: ARView) {
@@ -34,8 +28,6 @@ final class EnemyProjectile {
         self.id = id
         self.damage = damage
         self.flight = flight
-        expiresAt = ProcessInfo.processInfo.systemUptime + Double(maxDistance / speed) + 2
-        approvedEnd = origin
         anchor = AnchorEntity(world: origin)
         visual = Self.makeVisual()
         visual.orientation = simd_quatf(from: SIMD3(0, 0, -1), to: flight.direction)
@@ -44,32 +36,21 @@ final class EnemyProjectile {
         view.scene.addAnchor(anchor)
     }
 
-    func approve(from: SIMD3<Float>, requestedDistance: Float, allowedDistance: Float) {
-        isPlanning = false
-        guard !blockedAtEnd, simd_distance(from, approvedEnd) < 0.005 else { return }
-        let distance = min(requestedDistance, max(0, allowedDistance))
-        approvedEnd = from + direction * distance
-        if distance < requestedDistance - 0.003 { blockedAtEnd = true }
-    }
-
-    func step(deltaTime: Float, playerFrom: SIMD3<Float>, playerTo: SIMD3<Float>) -> ProjectileStepResult {
-        if flight.isFinished || flight.remainingDistance <= 0.0001 || ProcessInfo.processInfo.systemUptime > expiresAt { return .expired }
+    func step(deltaTime: Float, playerFrom: SIMD3<Float>, playerTo: SIMD3<Float>, world: any WorldQueries) -> ProjectileStepResult {
         let start = position
-        guard approvedDistance > 0.0001 else { return blockedAtEnd ? .blocked : .flying }
         guard let proposed = flight.nextPosition(deltaTime: deltaTime) else { return .expired }
-        let plannedDistance = simd_distance(start, proposed)
-        guard plannedDistance > 0.000001 else { return .flying }
-        let travel = min(plannedDistance, approvedDistance)
-        let next = start + direction * travel
-        let fraction = min(1, travel / plannedDistance)
-        let playerEnd = playerFrom + (playerTo - playerFrom) * fraction
+        let length = simd_distance(start, proposed)
+        guard length > 0.000001 else { return .expired }
+        let wall = world.raycast(origin: start, direction: direction, length: length)
+        let fraction = min(1, (wall ?? length) / length)
+        let next = start + (proposed - start) * fraction
         let hit = ProjectileCollision.intersectsPlayer(from: start, to: next, projectileRadius: radius,
-            playerFrom: playerFrom, playerTo: playerEnd, playerRadius: 0.18)
+            playerFrom: playerFrom, playerTo: playerFrom + (playerTo - playerFrom) * fraction, playerRadius: 0.22)
         guard flight.advance(to: next) else { return .blocked }
         visual.setPosition(position, relativeTo: nil)
         visual.isEnabled = true
         if hit { return .hit }
-        if blockedAtEnd && approvedDistance < 0.003 { return .blocked }
+        if wall != nil { return .blocked }
         return flight.isFinished ? .expired : .flying
     }
 
