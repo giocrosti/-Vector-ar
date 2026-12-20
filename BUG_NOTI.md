@@ -1,5 +1,7 @@
 # Problemi noti e verifiche aperte
 
+- Su simulatore GitHub la cattura della 0.12.1 tagliava il campo. La 0.12.2 cattura tutto lo schermo ma mostra il solo colore di sfondo di RealityKit dietro l’HUD anche a drone attivo. Per rendere verificabile la partita uso una proiezione software semplificata dei volumi dei modelli nel solo simulatore. Luci, materiali ed effetti GPU vanno verificati su iPhone.
+
 - La stanza virtuale verifica il ciclo di gioco senza LiDAR. Sul telefono vanno ancora verificati avvio, traiettorie dei droni, leggibilità dei colpi e comodità dei comandi in orizzontale.
 - Restano da misurare su iPhone 15 Pro la stabilità del tracking tra stanze, la precisione delle occlusioni, la fluidità e la temperatura. Lo spazio sconosciuto è percorribile dai droni. I premi richiedono spazio libero osservato.
 - La resa di audio spaziale, aptica, modelli ed effetti e l'ergonomia dell'HUD richiedono le prove in `GUIDA_TEST.md`. Le metriche diagnostiche FPS misurano il flusso AR e non costituiscono un benchmark hardware del rendering.

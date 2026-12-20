@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3 · Grafica sul simulatore
+
+Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orientati delle parti animate della scena RealityKit. Verificare nelle immagini posizione, orientamento, HUD e munizioni. Su iPhone restano il rendering RealityKit completo e le prove di materiali, luci, traccianti e particelle.
+
 ## 0.12.2
 
 Test UI con controllo dei droni attivi e cattura dello schermo in orizzontale.

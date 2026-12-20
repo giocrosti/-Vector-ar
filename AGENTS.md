@@ -64,3 +64,7 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 ## Stanza virtuale
 
 La modalità di prova usa ARView in modalità nonAR, camera prospettica e geometrie originali con collisioni nel gruppo sceneUnderstanding. VirtualRoom fornisce posa e griglia sintetiche e riusa i test di collisione della scena tramite WorldQueries. L’accesso è esplicito da Personalizza partita. Il percorso AR continua a usare le sole osservazioni dei sensori. La CI conserva le schermate del simulatore per sette giorni.
+
+## 0.12.3 · Grafica sul simulatore
+
+Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orientati delle parti animate della scena RealityKit. Verificare nelle immagini posizione, orientamento, HUD e munizioni. Su iPhone restano il rendering RealityKit completo e le prove di materiali, luci, traccianti e particelle.

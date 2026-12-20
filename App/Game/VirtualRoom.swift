@@ -47,9 +47,12 @@ final class VirtualRoom: NSObject, WorldQueries {
     private let anchor = AnchorEntity(world: SIMD3<Float>.zero)
     private let camera = PerspectiveCamera()
     private let queries: ARWorldQueries
+    #if targetEnvironment(simulator)
+    private let projection = SimulatorProjection()
+    #endif
     private let motion = CMMotionManager()
-    private var lookGesture: UIPanGestureRecognizer?
-    private var walkGesture: UIPanGestureRecognizer?
+    private var panGesture: UIPanGestureRecognizer?
+    private var activeTouches = 0
     private var position = SIMD3<Float>(0, 0, 1.6)
     private var yaw: Float = 0
     private var pitch: Float = 0
@@ -74,19 +77,23 @@ final class VirtualRoom: NSObject, WorldQueries {
         anchor.addChild(camera)
         updateCamera()
         view.scene.addAnchor(anchor)
+        #if targetEnvironment(simulator)
+        projection.room = self
+        projection.sceneView = view
+        projection.frame = view.bounds
+        projection.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        projection.contentMode = .redraw
+        projection.isUserInteractionEnabled = false
+        projection.isOpaque = false
+        view.addSubview(projection)
+        #endif
 
-        let look = UIPanGestureRecognizer(target: self, action: #selector(lookPan(_:)))
-        look.maximumNumberOfTouches = 1
-        look.cancelsTouchesInView = false
-        view.addGestureRecognizer(look)
-        lookGesture = look
-
-        let walk = UIPanGestureRecognizer(target: self, action: #selector(walkPan(_:)))
-        walk.minimumNumberOfTouches = 2
-        walk.maximumNumberOfTouches = 2
-        walk.cancelsTouchesInView = false
-        view.addGestureRecognizer(walk)
-        walkGesture = walk
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 2
+        pan.cancelsTouchesInView = false
+        view.addGestureRecognizer(pan)
+        panGesture = pan
 
         if motion.isGyroAvailable {
             motion.gyroUpdateInterval = 1.0 / 60
@@ -118,11 +125,13 @@ final class VirtualRoom: NSObject, WorldQueries {
     }
 
     func disconnect() {
+        #if targetEnvironment(simulator)
+        projection.removeFromSuperview()
+        #endif
         motion.stopGyroUpdates()
-        if let lookGesture { view?.removeGestureRecognizer(lookGesture) }
-        if let walkGesture { view?.removeGestureRecognizer(walkGesture) }
-        lookGesture = nil
-        walkGesture = nil
+        if let panGesture { view?.removeGestureRecognizer(panGesture) }
+        panGesture = nil
+        activeTouches = 0
         anchor.removeFromParent()
         view = nil
     }
@@ -135,19 +144,27 @@ final class VirtualRoom: NSObject, WorldQueries {
         queries.blocked(from: from, to: to, radius: radius)
     }
 
-    @objc private func lookPan(_ gesture: UIPanGestureRecognizer) {
-        guard gesture.state == .changed, let view else { return }
+    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        guard let view else { return }
+        let touches = gesture.numberOfTouches
+        guard gesture.state == .changed, activeTouches == touches else {
+            // Switching between one and two fingers must not jump the camera.
+            activeTouches = touches
+            gesture.setTranslation(.zero, in: view)
+            return
+        }
         let delta = gesture.translation(in: view)
         gesture.setTranslation(.zero, in: view)
-        yaw -= Float(delta.x) * 0.0048
-        pitch -= Float(delta.y) * 0.0048
+        if touches == 1 {
+            yaw -= Float(delta.x) * 0.0048
+            pitch -= Float(delta.y) * 0.0048
+        } else if touches == 2 {
+            walk(delta: delta)
+        }
         updateCamera()
     }
 
-    @objc private func walkPan(_ gesture: UIPanGestureRecognizer) {
-        guard gesture.state == .changed, let view else { return }
-        let delta = gesture.translation(in: view)
-        gesture.setTranslation(.zero, in: view)
+    private func walk(delta: CGPoint) {
         let forward = SIMD3<Float>(-sin(yaw), 0, -cos(yaw))
         let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw))
         var displacement = (right * Float(delta.x) - forward * Float(delta.y)) * 0.016
@@ -163,7 +180,6 @@ final class VirtualRoom: NSObject, WorldQueries {
                 if simd_length_squared(step) > 0.000001 && canWalk(to: position + step) { position += step }
             }
         }
-        updateCamera()
     }
 
     private func canWalk(to target: SIMD3<Float>) -> Bool {
@@ -177,6 +193,9 @@ final class VirtualRoom: NSObject, WorldQueries {
     }
 
     private func updateCamera() {
+        #if targetEnvironment(simulator)
+        projection.setNeedsDisplay()
+        #endif
         yaw = yaw.truncatingRemainder(dividingBy: 2 * .pi)
         pitch = min(1.16, max(-1.16, pitch))
         camera.position = position

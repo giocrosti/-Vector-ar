@@ -1,5 +1,9 @@
 # Guida ai test
 
+## 0.12.3 · Grafica sul simulatore
+
+Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orientati delle parti animate della scena RealityKit. Verificare nelle immagini posizione, orientamento, HUD e munizioni. Su iPhone restano il rendering RealityKit completo e le prove di materiali, luci, traccianti e particelle.
+
 ## Revisione gameplay · fase 7 — Stanza virtuale 0.12.1
 
 In Personalizza partita → Stanza virtuale, prova le tre modalità. Trascina un dito per mirare e due per muoverti. Verifica giroscopio in entrambi gli orientamenti orizzontali, collisioni con tavolo e pareti, pausa, rientro, schivata e raccolta. Ripeti in AR con Gioca e confronta i tempi di risposta.

@@ -1,4 +1,5 @@
 ﻿import XCTest
+import UIKit
 
 final class VectorARUITests: XCTestCase {
     @MainActor
@@ -60,8 +61,19 @@ final class VectorARUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [spawned], timeout: 15), .completed)
         let initial = try XCTUnwrap(fire.value as? String)
         func capture(_ name: String) {
-            let screen = XCUIScreen.main.screenshot()
-            let shot = XCTAttachment(data: screen.pngRepresentation, uniformTypeIdentifier: "public.png")
+            let image = XCUIScreen.main.screenshot().image
+            let rotate = image.size.height > image.size.width
+            let size = rotate ? CGSize(width: image.size.height, height: image.size.width) : image.size
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = image.scale
+            let png = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+                if rotate {
+                    context.cgContext.translateBy(x: size.width, y: 0)
+                    context.cgContext.rotate(by: .pi / 2)
+                }
+                image.draw(at: .zero)
+            }
+            let shot = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
             shot.name = name
             shot.lifetime = .keepAlways
             add(shot)
