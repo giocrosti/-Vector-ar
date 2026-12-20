@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — Milestone 4
+
+- Modalità Allenamento, Sopravvivenza con ondate/boss e Time Attack, difficoltà, equipaggiamento e statistiche offline.
+- Quattro droni con profili e modelli distinti, più droni nell'arena con separazione, blaster Pulse, Flux, Nova e Arc, cinque bonus.
+- 13 nuovi XCTest. Tutti i 55 test automatici superati, build iOS 18 arm64 e IPA unsigned verificati.
+
 ## 0.4.0 — Milestone 3
 
 - Navigazione 3D A*, macchina a stati, linea di vista, ricerca di copertura, ricarica e attacchi del drone.

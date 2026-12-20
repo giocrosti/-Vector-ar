@@ -1,8 +1,10 @@
 # Stato del progetto
 
-## Milestone 4 — in corso
+## Milestone 4 — completata (build e test automatici)
 
-- Modalità allenamento, sopravvivenza e time attack, difficoltà, equipaggiamento, bonus, statistiche e quattro droni in integrazione. Build e test Swift ancora da eseguire.
+- Implementate modalità Allenamento (statico/mobile), Sopravvivenza a ondate con boss e Time Attack, quattro difficoltà, quattro droni, blaster Pulse/Flux/Nova/Arc, ricarica e calore, bonus e cronologia locale. Movimento multidrone verificato e gestione della prima intersezione del tiro.
+- Tutti i 48 XCTest e 7 Python superati. [Build macOS 50609668881](https://github.com/giocrosti/-Vector-ar/actions/runs/50609668881) riuscita; IPA 0.5.0 verificato in `Build/Artifacts/Milestone4/VectorAR-unsigned.ipa` (598.682 byte, SHA-256 `8553b4ae44d020f19e8f4479b2bae09d87e3b3a97b612c708c97279a9b9cf387`).
+- Da verificare su iPhone le tre modalità, collisioni e separazione in AR, prestazioni e bilanciamento. Il link per le prove è stato comunicato all'utente.
 - Ambito aggiornato dall'utente: esclusivamente single player. La Milestone 6 multiplayer è rinviata; si proseguirà con 5 e 7.
 
 ## Milestone 3 — completata (build e test automatici)
@@ -11,7 +13,7 @@
 - Test sintetici di percorso, apertura, aggiornamento ostacoli e droni convergenti (test 08) superati. Totale 35 XCTest e 7 Python; [build macOS 50556174735](https://github.com/giocrosti/-Vector-ar/actions/runs/50556174735) riuscita.
 - IPA 0.4.0 verificato in `Build/Artifacts/Milestone3/VectorAR-unsigned.ipa` (494.359 byte, SHA-256 `71434853e292c6f7f338db0864efa13624ee74ef5a9424250a5f2c2ba8299c4d`).
 - Da verificare su iPhone l'AI in ambienti reali, i tempi di ricerca e la fluidità. La prova attuale ha un drone; la separazione multidrone è testata nel Core e verrà integrata nella Milestone 4.
-- Prossimo obiettivo: Milestone 4, modalità single player, difficoltà, equipaggiamento e statistiche.
+- La Milestone 4 ha integrato più droni e completato le regole single player.
 
 ## Milestone 2 — completata (build e test automatici)
 
