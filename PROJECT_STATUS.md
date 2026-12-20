@@ -4,7 +4,9 @@
 
 - Riscontri 0.7.0: installazione e scansione riuscite; movimento a scatti, colpi invisibili, HUD poco ergonomico e arena percepita come limitata a una stanza.
 - Implementati movimento interpolato, proiettili schivabili con preavviso, effetti di sparo e ricarica, contatore munizioni, comandi orizzontali e arena estendibile a stanze collegate.
-- Test locali Python: 7 superati. Compilazione iOS, regressione Core e verifica IPA 0.8.0 da completare su macOS. Qualità del gameplay e scansione multistanza da provare su iPhone.
+- [Build 0.8.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50640335824) su macOS, Xcode 16.4: **68 XCTest Core, 7 Python e 3 XCUITest**, tutti superati.
+- [IPA unsigned 0.8.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50640335824/artifacts/17372281293), verificato iOS arm64, 841.824 byte. SHA-256 `e3481271a95573988d77750c39a0be3d4635e42135d44fad9b5ff231289d9a31`. Disponibile su GitHub fino al 27 dicembre 2026; copia locale `Build/Artifacts/0.8.0/VectorAR-unsigned.ipa` e log `Build/Logs/CI-50640335824`.
+- Gameplay, proiettili visibili, schivata, ergonomia orizzontale e scansione multistanza da validare sul dispositivo reale (vedi `GUIDA_TEST.md`).
 
 ## Milestone single player completate (0.7.0)
 
@@ -26,7 +28,7 @@
 - Profili prestazionali adattivi, diagnosi e visualizzazioni individuali, JSON senza immagini o mappa privata, pool di entità e livelli di dettaglio.
 - Configurazione multi-agente Codex salvata e utilizzata. Nessuna API a pagamento o servizio di gioco esterno.
 
-### Test e artefatto finale
+### Test e artefatto precedente (0.7.0)
 
 - macOS con Xcode 16.4: **58 XCTest Core, 7 Python e 3 XCUITest su iPhone 16 Pro simulato, tutti superati**. I casi sintetici 01–08 sono inclusi nella regressione. Nessun test automatico fallito nella build finale.
 - IPA unsigned iOS 18 arm64, versione 0.7.0, verificato con `Scripts/verify_ipa.py`. File locale `Build/Artifacts/Milestone7/VectorAR-unsigned.ipa`, 795.163 byte, SHA-256 `05e163f31755f30081662a19b45ede68eadcf3370e1f86477062e2d017b78f92`.

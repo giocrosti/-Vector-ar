@@ -4,7 +4,7 @@ Videogioco iOS originale di laser tag in realtà aumentata, progettato per iPhon
 
 ## Stato attuale
 
-Implementazione single player completata fino alla Milestone 7. Sono passati tutti i 68 test automatici della [build 0.7.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50612611975), inclusi tre test UI su iPhone simulato. L'[IPA unsigned 0.7.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50612611975/artifacts/17360812091) è disponibile da firmare per le prove fisiche. La 0.8.0 integra le correzioni emerse dalla prova fisica. Il multiplayer è rinviato su richiesta dell'utente.
+Versione 0.8.0 single player con correzioni emerse dalla prova fisica. Sono passati tutti i 78 test automatici della [build 0.8.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50640335824), inclusi tre test UI su iPhone simulato. Scarica l'[IPA unsigned 0.8.0](https://github.com/giocrosti/-Vector-ar/actions/runs/50640335824/artifacts/17372281293) per la firma personale e per provare le correzioni su iPhone. Il multiplayer è rinviato su richiesta dell'utente.
 
 La versione comprende Allenamento, Sopravvivenza, Time Attack, quattro droni e blaster, scansione LiDAR, navigazione e collisioni, bonus, statistiche, effetti, audio spaziale, aptica, profili prestazionali e diagnostica. Per le limitazioni hardware e le prove necessarie consulta [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
