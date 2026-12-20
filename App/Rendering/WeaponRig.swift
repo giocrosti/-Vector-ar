@@ -45,6 +45,7 @@ final class WeaponRig {
             recoil = 0
             flashRemaining = 0
             model?.flash.isEnabled = false
+            model?.clearMuzzleParticles()
         }
     }
 
@@ -68,6 +69,10 @@ final class WeaponRig {
         recoil = min(1.35, recoil + strength)
         flashRemaining = 0.075
         applyPose()
+        if !GamePreferences.shared.reduceEffects && !UIAccessibility.isReduceMotionEnabled {
+            let budget = DevicePerformance.tuning(for: GamePreferences.shared.graphicsProfile).particleLimit
+            model.emitMuzzleParticles(count: min(budget, model.kind == .nova ? 10 : 6))
+        }
     }
 
     func update(deltaTime: Float, aiming: Bool, reloadProgress: Float, reloading: Bool) {
@@ -164,6 +169,8 @@ private final class WeaponModel {
     let root = Entity()
     let magazine = Entity()
     let flash = Entity()
+    private let muzzleEmitter = Entity()
+    private let muzzleTemplate: ParticleEmitterComponent
     let magazineRest = SIMD3<Float>(0, -0.055, 0.015)
     let muzzleOffset: SIMD3<Float>
 
@@ -196,6 +203,7 @@ private final class WeaponModel {
             front = -0.145
         }
         muzzleOffset = SIMD3(0, 0.004, front - 0.011)
+        muzzleTemplate = ParticleVisuals.sparks(color: tint, size: 0.009, speed: 0.95, lifetime: 0.13)
         root.name = kind.rawValue + "Weapon"
         let shell = SimpleMaterial(color: receiverColor, roughness: 0.30, isMetallic: true)
         let graphite = SimpleMaterial(color: UIColor(red: 0.045, green: 0.055, blue: 0.069, alpha: 1),
@@ -306,6 +314,8 @@ private final class WeaponModel {
 
         root.addChild(flash)
         flash.position = muzzleOffset
+        root.addChild(muzzleEmitter)
+        muzzleEmitter.position = muzzleOffset
         var halo = UnlitMaterial(color: tint)
         halo.blending = .transparent(opacity: .init(floatLiteral: 0.30))
         let core = ModelEntity(mesh: .generateSphere(radius: 0.011), materials: [white])
@@ -325,5 +335,13 @@ private final class WeaponModel {
             flash.addChild(spike)
         }
         flash.isEnabled = false
+    }
+
+    func emitMuzzleParticles(count: Int) {
+        ParticleVisuals.burst(muzzleTemplate, count: count, on: muzzleEmitter)
+    }
+
+    func clearMuzzleParticles() {
+        muzzleEmitter.components.remove(ParticleEmitterComponent.self)
     }
 }

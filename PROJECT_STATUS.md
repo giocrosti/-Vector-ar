@@ -2,6 +2,9 @@
 
 ## Revisione gameplay
 
+- Fase 5 · Grafica 0.11. Modelli procedurali PBR, luci emissive, ombre, riflessi e particelle. La fase 4 ha superato 95 test Core e 7 Python. Prova fisica in GUIDA_TEST.md.
+
+- [IPA 0.10.0 verificato](https://github.com/giocrosti/-Vector-ar/actions/runs/50672487485/artifacts/17383984682) · 95 test Core e 7 Python superati.
 - Fase 4 · Fuoco nemico. Direttore degli attacchi, preavviso sonoro, mira predittiva, capsula del giocatore e danni direzionali. Prova fisica in GUIDA_TEST.md.
 
 - [CI fase 3](https://github.com/giocrosti/-Vector-ar/actions/runs/50672063211) superata con 84 test Core e 7 Python.

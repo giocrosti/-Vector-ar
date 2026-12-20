@@ -311,6 +311,7 @@ final class PracticeSession {
         let rays = Ballistics.rays(for: weapon, forward: aim, aiming: aiming,
             phase: Float.random(in: 0...2 * .pi), sample: Float.random(in: 0...1))
         var impacts: [ShotImpact] = []
+        var shieldContacts: [Int: SIMD3<Float>] = [:]
         var blocked = false
         for direction in rays {
             let hit = view.scene.raycast(origin: origin, direction: direction, length: config.range,
@@ -320,6 +321,9 @@ final class PracticeSession {
             let target = hit.flatMap { contact in drones.values.first { $0.visible && $0.model === contact.entity } }
             let result: ShotResult = target != nil ? .hit : hit != nil ? .blocked : .miss
             if let target {
+                if let logical = rules.drone(id: target.id), logical.shield > 0 {
+                    shieldContacts[target.id] = end
+                }
                 impacts.append(ShotImpact(targetID: target.id, damage: rules.weaponDamage * config.damageMultiplier(at: distance),
                                           distance: distance))
             } else if hit != nil { blocked = true }
@@ -344,6 +348,7 @@ final class PracticeSession {
             for id in Set(impacts.map(\.targetID)) {
                 guard let drone = drones[id] else { continue }
                 if let logical = rules.drone(id: id) {
+                    if let contact = shieldContacts[id] { drone.appearance.shieldHit(at: contact) }
                     drone.flashHit()
                     drone.autonomy.updateHealth(logical.health / max(1, logical.maxHealth), wasHit: true)
                     feedback(.hit, at: drone.position)
@@ -436,9 +441,8 @@ final class PracticeSession {
         audio.updateListener(transform)
         let detail = tuning.preferredFPS == 60
         for drone in drones.values {
-            DroneVisual.setDetail(drone.model, enabled: detail && simd_distance(camera, drone.position) < 3.5)
             drone.renderFrame(deltaTime: dt * Float(steps), camera: camera, elapsed: rules.stats.elapsed,
-                now: simulationTime, detailed: detail && simd_distance(camera, drone.position) < 3.5, reduced: effects.reduced)
+                now: simulationTime, detailed: detail && simd_distance(camera, drone.position) < 5.5, reduced: effects.reduced)
         }
         let contact = view.scene.raycast(origin: camera, direction: forward, length: rules.configuration.weapon.configuration.range,
             query: .nearest, mask: [.sceneUnderstanding, ActiveDrone.targetGroup], relativeTo: nil).first
@@ -495,12 +499,12 @@ final class PracticeSession {
         let wasHit = drone.autonomy.hitPending
         _ = drone.autonomy.update(now: simulationTime, distance: distance, lineOfSight: line)
         drone.updateVisibility(camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id))
-        DroneVisual.setShield(drone.model, active: logical.shield > 0)
-        guard rules.speedMultiplier > 0 else { return }
+        drone.appearance.setShield(active: logical.shield > 0)
         let occupied = Set(drones.values.filter { $0 !== drone }.compactMap { $0.steering.slot })
-        if stepIndex % 15 == drone.id % 15 || drone.steering.goal == nil {
+        if stepIndex % 15 == drone.id % 15 {
             drone.floor = world.floorHeight(below: drone.position)
         }
+        guard rules.speedMultiplier > 0 else { return }
         let intent = drone.steering.plan(deltaTime: dt, player: camera, floorHeight: drone.floor,
             occupiedSlots: occupied, aimedAt: drone.id == aimedID, wasHit: wasHit, difficulty: rules.configuration.difficulty, attacking: drone.attackDeadline != nil)
         if intent.slotChanged || intent.recovering { drone.autonomy.route.removeAll() }

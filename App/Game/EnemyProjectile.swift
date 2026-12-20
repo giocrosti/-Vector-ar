@@ -11,6 +11,13 @@ enum ProjectileStepResult {
 /// A fixed-direction enemy bolt. Each frame sweeps to the nearest surface.
 @MainActor
 final class EnemyProjectile {
+    private struct Style: Hashable {
+        let kind: DroneKind
+        let radius: Float
+    }
+    private static var pool: [Style: [(Entity, Entity)]] = [:]
+    private let style: Style
+    private var returned = false
     let id: Int
     let damage: Float
     let origin: SIMD3<Float>
@@ -39,8 +46,15 @@ final class EnemyProjectile {
         self.view = view
         self.flight = flight
         anchor = AnchorEntity(world: origin)
-        visual = Self.makeVisual(radius: projectileRadius, kind: kind)
-        halo = Self.makeHalo(radius: projectileRadius, kind: kind)
+        let key = Style(kind: kind, radius: projectileRadius)
+        style = key
+        if let pair = Self.pool[key]?.popLast() {
+            visual = pair.0
+            halo = pair.1
+        } else {
+            visual = Self.makeVisual(radius: projectileRadius, kind: kind)
+            halo = Self.makeHalo(radius: projectileRadius, kind: kind)
+        }
         visual.orientation = simd_quatf(from: SIMD3(0, 0, -1), to: flight.direction)
         anchor.addChild(visual)
         anchor.addChild(halo)
@@ -85,7 +99,16 @@ final class EnemyProjectile {
         return nearMiss
     }
 
-    func remove() { anchor.removeFromParent() }
+    func remove() {
+        guard !returned else { return }
+        returned = true
+        anchor.removeFromParent()
+        visual.removeFromParent()
+        halo.removeFromParent()
+        if Self.pool[style, default: []].count < 12 {
+            Self.pool[style, default: []].append((visual, halo))
+        }
+    }
 
     private func updateVisual() {
         visual.setPosition(position, relativeTo: nil)

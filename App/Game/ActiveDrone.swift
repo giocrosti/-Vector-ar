@@ -13,6 +13,8 @@ final class ActiveDrone {
     let model: Entity
     static let targetGroup = CollisionGroup(rawValue: 1 << 20)
     private let hitFlash: ModelEntity
+    let appearance: DroneAppearance
+    private let shadow = Entity()
     private var flashRemaining: Float = 0
     var steering: DroneSteering
     var position: SIMD3<Float> { steering.position }
@@ -34,6 +36,7 @@ final class ActiveDrone {
         steering = DroneSteering(kind: logical.kind, id: logical.id, position: position)
         anchor = AnchorEntity(world: SIMD3<Float>.zero)
         model = DroneVisual.make(logical.kind)
+        appearance = DroneAppearance(model: model)
         hitFlash = ModelEntity(mesh: .generateSphere(radius: radius * 0.88), materials: [UnlitMaterial(color: .white)])
         model.name = "target-\(logical.id)"
         model.components.set(CollisionComponent(shapes: [.generateSphere(radius: radius)],
@@ -41,6 +44,16 @@ final class ActiveDrone {
         hitFlash.isEnabled = false
         model.addChild(hitFlash)
         anchor.addChild(model)
+        anchor.addChild(shadow)
+        shadow.isEnabled = false
+        for layer in 0..<3 {
+            var material = UnlitMaterial(color: .black)
+            material.blending = .transparent(opacity: .init(floatLiteral: 0.075))
+            let disc = ModelEntity(mesh: .generateCylinder(height: 0.001, radius: radius * (1.25 - Float(layer) * 0.23)),
+                                   materials: [material])
+            disc.position.y = Float(layer) * 0.001
+            shadow.addChild(disc)
+        }
         view.scene.addAnchor(anchor)
         model.setPosition(position, relativeTo: nil)
         warning.position = [0, 0, -logical.radius * 0.72]
@@ -75,7 +88,13 @@ final class ActiveDrone {
         }
         let previous = position - steering.velocity * deltaTime
         orient(toward: camera, previous: previous, deltaTime: deltaTime)
-        DroneVisual.animate(model, elapsed: elapsed, reduceEffects: reduced || !detailed)
+        appearance.update(elapsed: elapsed, deltaTime: deltaTime, distance: simd_distance(camera, position),
+                          health: autonomy.health, detailed: detailed, reduced: reduced)
+        if let floor, visible, floor < position.y {
+            shadow.isEnabled = true
+            shadow.position = [position.x, floor + 0.008, position.z]
+            shadow.scale = SIMD3(repeating: min(1.5, 0.8 + (position.y - floor) * 0.22))
+        } else { shadow.isEnabled = false }
         if let deadline = attackDeadline {
             let progress = Float(min(1, max(0, (now - warningStart) / max(0.01, deadline - warningStart))))
             warning.scale = SIMD3(repeating: (reduced ? 1 : 0.9 + progress * 0.9))

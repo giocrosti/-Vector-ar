@@ -70,6 +70,8 @@ struct ScanCapabilities {
 
     func configuration(profile: GraphicsProfile) -> ARWorldTrackingConfiguration {
         let config = ARWorldTrackingConfiguration()
+        config.environmentTexturing = .automatic
+        config.wantsHDREnvironmentTextures = true
         config.sceneReconstruction = classified ? .meshWithClassification : .mesh
         // On iOS 18 these plane options are part of world tracking, without separate probes.
         config.planeDetection = [.horizontal, .vertical]

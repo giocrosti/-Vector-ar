@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione gameplay · fase 5 — Grafica 0.11
+
+Modelli procedurali PBR, luci emissive, ombre, riflessi e particelle. La fase 4 ha superato 95 test Core e 7 Python.
+
 ## Revisione gameplay · fase 4 — Fuoco nemico
 
 Direttore degli attacchi, preavviso sonoro, mira predittiva, capsula del giocatore e danni direzionali.

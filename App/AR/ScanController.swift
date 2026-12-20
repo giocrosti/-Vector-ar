@@ -16,6 +16,7 @@ struct ScanCameraView: UIViewRepresentable {
             cameraMode: controller.snapshot.hardwareSupported ? .ar : .nonAR,
             automaticallyConfigureSession: false
         )
+        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField])
         controller.connect(view)
         return view
     }

@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 5 — Grafica 0.11
+
+Confronta 0.10 e 0.11 dalla stessa posizione e illuminazione. Acquisisci immagini dei droni a 5 m e degli impatti a 4 m. Misura FPS e temperatura con quattro droni e due esplosioni.
+
 ## Revisione gameplay · fase 4 — Fuoco nemico
 
 In Sopravvivenza dalla seconda ondata, a Normale confronta due prove da 30 s contro tre droni, da fermo e con spostamenti prudenti. Obiettivo 40–60% di vita persa da fermo e meno della metà in movimento. Verifica preavviso, schivate, suoni e vita critica.

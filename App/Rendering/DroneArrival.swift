@@ -211,6 +211,7 @@ private final class PhantomBlink {
     }
 
     private static func removeCollision(from entity: Entity) {
+        entity.components.remove(ParticleEmitterComponent.self)
         entity.components.remove(CollisionComponent.self)
         entity.components.remove(PhysicsBodyComponent.self)
         entity.components.remove(PhysicsMotionComponent.self)
