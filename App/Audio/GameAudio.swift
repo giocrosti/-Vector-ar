@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import simd
 import VectorARCore
 
@@ -30,8 +31,7 @@ final class GameAudio {
             do {
                 try configureSession()
                 if !engine.isRunning { try engine.start() }
-                if ambient?.isPlaying == false { ambient?.play() }
-                if tension?.isPlaying == false { tension?.play() }
+                startMusic()
                 for index in droneAssignments.values where !droneVoices[index].isPlaying {
                     droneVoices[index].play()
                 }
@@ -81,8 +81,7 @@ final class GameAudio {
                 risingMusic.scheduleBuffer(buffer, at: nil, options: .loops)
             }
             applyMusicVolume()
-            background.play()
-            risingMusic.play()
+            startMusic()
         } catch {
             stop()
         }
@@ -214,6 +213,13 @@ final class GameAudio {
         let volume = Float(preferences.ambientVolume)
         ambient?.volume = volume * 0.70
         tension?.volume = volume * musicIntensity * 0.75
+    }
+
+    private func startMusic() {
+        let hostTime = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.05)
+        let time = AVAudioTime(hostTime: hostTime)
+        if ambient?.isPlaying == false { ambient?.play(at: time) }
+        if tension?.isPlaying == false { tension?.play(at: time) }
     }
 
     private func loadBuffer(_ cue: SoundCue) -> AVAudioPCMBuffer? {

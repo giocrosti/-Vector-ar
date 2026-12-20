@@ -74,12 +74,12 @@ public enum SoundDesign {
 
     private static func loop(for cue: SoundCue, sampleRate: Int) -> [Float] {
         if cue == .ambient || cue == .musicTension {
+            let notes: [Double] = [55, 65.5, 49, 73.5]
             return (0..<(sampleRate * 8)).map { index in
                 let t = Double(index) / Double(sampleRate)
                 // Both stems share an eight-second, 120 BPM transport.
                 let step = (t * 2).truncatingRemainder(dividingBy: 1)
                 let articulation = min(1, step * 23) * exp(-4 * step)
-                let notes: [Double] = [55, 65.5, 49, 73.5]
                 let bass = notes[Int(t / 2) % notes.count]
                 let tone = cue == .ambient
                     ? sin(2 * .pi * bass * t) + 0.35 * sin(4 * .pi * bass * t)

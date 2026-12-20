@@ -38,6 +38,38 @@ final class VectorARUITests: XCTestCase {
     }
 
     @MainActor
+    func testVirtualRoom() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let setup = app.buttons["home.setup"]
+        XCTAssertTrue(setup.waitForExistence(timeout: 20))
+        if !setup.isHittable { app.swipeUp() }
+        setup.tap()
+        let room = app.buttons["setup.virtual"]
+        if !room.isHittable { app.swipeUp() }
+        XCTAssertTrue(room.waitForExistence(timeout: 8))
+        room.tap()
+        let fire = app.buttons["Spara"]
+        XCTAssertTrue(fire.waitForExistence(timeout: 30))
+        XCTAssertTrue(fire.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        let initial = try XCTUnwrap(fire.value as? String)
+        func capture(_ name: String) {
+            let shot = XCTAttachment(data: app.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        capture("Stanza-virtuale")
+        fire.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", initial), object: fire)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 6), .completed)
+        XCTAssertTrue(fire.exists)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.39, dy: 0.54))
+        start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 54, dy: -12)))
+        capture("Visuale-dopo-sparo")
+    }
+
+    @MainActor
     func testEquipment() {
         let app = XCUIApplication()
         app.launch()

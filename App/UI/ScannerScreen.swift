@@ -7,9 +7,9 @@ struct ScannerScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var enteredMatch = false
 
-    init(configuration: MatchConfiguration, quickPlay: Bool = true) {
+    init(configuration: MatchConfiguration, quickPlay: Bool = true, virtual: Bool = false) {
         self.configuration = configuration
-        _controller = StateObject(wrappedValue: ScanController(quickPlay: quickPlay))
+        _controller = StateObject(wrappedValue: ScanController(quickPlay: quickPlay, virtual: virtual))
     }
     @State private var showControls = false
     @State private var showDiagnostics = false

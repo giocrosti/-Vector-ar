@@ -57,6 +57,15 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+      - name: Carica schermate della stanza virtuale
+        if: inputs.run_ui_tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: VectorAR-screenshots
+          path: Build/Logs/*/Screenshots/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Carica log e risultati di compilazione
         if: always()
         uses: actions/upload-artifact@v4

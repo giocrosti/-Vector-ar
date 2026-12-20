@@ -102,6 +102,9 @@ final class PracticeSession {
     private var subscription: (any Cancellable)?
     private var clock = SimulationClock()
     private var world: (any WorldQueries)?
+    private var navigationGrid: ScanOccupancyGrid? {
+        (world as? VirtualRoom)?.grid ?? worker?.gridSnapshot
+    }
     private var boundary: Float = 10
     private var warned = false
     private var blockedInput = false
@@ -128,7 +131,7 @@ final class PracticeSession {
         self.onChange = onChange
     }
 
-    func start(configuration: MatchConfiguration, view: ARView, worker: ScanSessionDelegate, debugRenderer: SceneDebugRenderer) {
+    func start(configuration: MatchConfiguration, view: ARView, worker: ScanSessionDelegate?, room: VirtualRoom?, debugRenderer: SceneDebugRenderer) {
         stop()
         self.view = view
         self.worker = worker
@@ -139,7 +142,7 @@ final class PracticeSession {
         lastDebug = -.infinity
         clearanceInFlight = false
         effects.connect(view)
-        rig.connect(view, weapon: configuration.weapon)
+        rig.connect(view, weapon: configuration.weapon, room: room)
         aimedID = nil
         stepIndex = 0
         director.reset()
@@ -157,7 +160,7 @@ final class PracticeSession {
         historyRecorded = false
         state = PracticeSnapshot(active: true, message: "Cerco spazio libero verificato per i droni.")
         nextSpawnTime = 0
-        world = ARWorldQueries(view: view)
+        if let room { world = room } else { world = ARWorldQueries(view: view) }
         simulationTime = 0
         lastHUD = 0
         blockedInput = false
@@ -312,13 +315,22 @@ final class PracticeSession {
     }
 
     private func submitShot() {
-        guard !blockedInput, state.active, !state.paused, !rules.isFinished, let world, let view,
-              let ray = view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY)), rules.fire() else { return }
+        guard !blockedInput, state.active, !state.paused, !rules.isFinished, let world, let view else { return }
+        let transform = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
+        let origin: SIMD3<Float>
+        let forward: SIMD3<Float>
+        if world is VirtualRoom {
+            let c = transform.columns.3, z = transform.columns.2
+            origin = [c.x, c.y, c.z]
+            forward = -SIMD3(z.x, z.y, z.z)
+        } else {
+            guard let ray = view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY)) else { return }
+            origin = ray.origin
+            forward = simd_normalize(ray.direction)
+        }
+        guard rules.fire() else { return }
         let weapon = rules.configuration.weapon
         let config = weapon.configuration
-        let origin = ray.origin
-        let forward = simd_normalize(ray.direction)
-        let transform = view.cameraTransform.matrix
         let offset = transform * SIMD4<Float>(0.12, -0.10, -0.35, 1)
         let fallback = SIMD3(offset.x, offset.y, offset.z)
         let muzzle = rig.muzzlePosition ?? fallback
@@ -400,7 +412,10 @@ final class PracticeSession {
         guard state.active, !state.paused, !rules.isFinished, let view, let world else { return }
         let started = ProcessInfo.processInfo.systemUptime
         let tracking: Bool
-        if let frame = view.session.currentFrame, case .normal = frame.camera.trackingState { tracking = true }
+        if let room = world as? VirtualRoom {
+            room.update(seconds: seconds)
+            tracking = true
+        } else if let frame = view.session.currentFrame, case .normal = frame.camera.trackingState { tracking = true }
         else { tracking = false }
         let steps = clock.advance(seconds: seconds, tracking: tracking)
         guard tracking else {
@@ -414,7 +429,7 @@ final class PracticeSession {
             cameraVelocity = .zero
             return
         }
-        let transform = view.cameraTransform.matrix
+        let transform = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
         let c = transform.columns.3
         let camera = SIMD3(c.x, c.y, c.z)
         if max(abs(c.x), abs(c.z)) > boundary + 0.5 {
@@ -501,7 +516,7 @@ final class PracticeSession {
         if let pickup {
             pickup.update(now: simulationTime, camera: camera)
             let close = simd_distance(camera, pickup.position) < 0.55
-            let observed = worker?.gridSnapshot?.isFreeSweep(from: pickup.position, to: pickup.position, radius: 0.14) == true
+            let observed = navigationGrid?.isFreeSweep(from: pickup.position, to: pickup.position, radius: 0.14) == true
             guard close || !observed || simulationTime >= pickup.expires else { return }
             if close && observed && world.clear(camera, pickup.position) {
                 rules.collect(pickup.kind)
@@ -512,7 +527,7 @@ final class PracticeSession {
             nextPickup = simulationTime + 15
             return
         }
-        guard simulationTime >= nextPickup, let grid = worker?.gridSnapshot else { return }
+        guard simulationTime >= nextPickup, let grid = navigationGrid else { return }
         nextPickup = simulationTime + 1
         let horizontal = SIMD3<Float>(forward.x, 0, forward.z)
         guard simd_length(horizontal) > 0.15 else { return }
@@ -537,7 +552,7 @@ final class PracticeSession {
               drones.count < min(settings.maxActiveDrones, tuning.maxActiveDrones) else { return }
         nextSpawnTime = simulationTime + 0.45
         let radius = kind.configuration.radius
-        let grid = worker?.gridSnapshot
+        let grid = navigationGrid
         let staticTraining = rules.configuration.mode == .training && rules.configuration.trainingTarget == .staticTarget
         var candidates = DroneSteering.spawnCandidates(player: camera, forward: forward,
             floorHeight: world.floorHeight(below: camera), seed: rules.stats.kills + drones.count)
@@ -617,12 +632,23 @@ final class PracticeSession {
         drone.steering.commit(to: next, deltaTime: dt)
         if simulationTime >= drone.autonomy.nextPlanTime && !drone.isPlanning && drone.autonomy.route.isEmpty {
             drone.autonomy.nextPlanTime = simulationTime + 0.5
-            if world.blocked(from: current, to: intent.goal, radius: drone.radius), let worker {
+            if world.blocked(from: current, to: intent.goal, radius: drone.radius) {
+                let worker = self.worker
+                let synthetic = (world as? VirtualRoom).map { (grid: $0.grid, meshes: $0.colliders) }
                 let destination = intent.goal
                 drone.isPlanning = true
                 Task { [weak self, weak drone] in
                     guard let drone else { return }
-                    let path = await worker.planPath(from: current, to: destination, radius: drone.radius)
+                    let radius = drone.radius
+                    let path: [SIMD3<Float>]?
+                    if let synthetic {
+                        path = await Task.detached(priority: .utility) {
+                            ArenaNavigation.path(from: current, to: destination, radius: radius,
+                                margin: 0.04, meshes: synthetic.meshes, grid: synthetic.grid)
+                        }.value
+                    } else {
+                        path = await worker?.planPath(from: current, to: destination, radius: radius)
+                    }
                     drone.isPlanning = false
                     guard let self, self.drones[drone.id] === drone, let goal = drone.steering.goal,
                           simd_distance(destination, goal) < 0.8, let path else { return }
@@ -639,7 +665,7 @@ final class PracticeSession {
         let side = SIMD3<Float>(-forward.z, 0, forward.x)
         let up = SIMD3<Float>(0, 1, 0)
         var force = SIMD3<Float>.zero
-        let grid = worker?.gridSnapshot
+        let grid = navigationGrid
         for offset in [SIMD3<Float>.zero, side, -side, up, -up] {
             let axis = simd_normalize(forward + offset * 0.7)
             if let distance = world.raycast(origin: drone.position, direction: axis, length: 1.25) {
@@ -688,7 +714,7 @@ final class PracticeSession {
                     impactTime = simulationTime
                     impactStrength = min(0.9, 0.26 + Double(initial - rules.playerHealth) * 0.035)
                     if let view {
-                        let local = view.cameraTransform.matrix.inverse * SIMD4<Float>(projectile.origin, 1)
+                        let local = ((world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix).inverse * SIMD4<Float>(projectile.origin, 1)
                         state.damageBearing = Double(atan2(local.x, -local.z))
                     }
                     audio.play(.shield, at: projectile.position)

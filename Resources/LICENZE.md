@@ -15,3 +15,7 @@ I file WAV in `Resources/Audio` sono stati sintetizzati appositamente per VECTOR
 - `ambient.wav`, `musicTension.wav`: composizione originale in due tracce sincronizzate da otto secondi a 120 BPM. Il secondo strato cresce con le ondate.
 
 `SoundDesign.swift` conserva la sintesi deterministica di riserva per tutti i segnali.
+
+## Stanza virtuale
+
+Geometria, materiali e illuminazione della stanza sono originali e generati in VirtualRoom.swift. Nessuna risorsa esterna.

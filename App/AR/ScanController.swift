@@ -13,7 +13,7 @@ struct ScanCameraView: UIViewRepresentable {
     func makeUIView(context: Context) -> ARView {
         let view = ARView(
             frame: .zero,
-            cameraMode: controller.snapshot.hardwareSupported ? .ar : .nonAR,
+            cameraMode: !controller.virtual && controller.snapshot.hardwareSupported ? .ar : .nonAR,
             automaticallyConfigureSession: false
         )
         view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField])
@@ -57,13 +57,17 @@ final class ScanController: ObservableObject {
         self?.updateDisplay()
     }
 
-    init(quickPlay: Bool = false) {
+    let virtual: Bool
+    private var room: VirtualRoom?
+
+    init(quickPlay: Bool = false, virtual: Bool = false) {
+        self.virtual = virtual
         var initial = ScanSnapshot(quickPlay: quickPlay)
         if quickPlay { initial.arenaRadius = 10 }
         initial.hardwareSupported = capabilities.supported
         initial.capabilities = capabilities.labels
         initial.hasSavedEnvironment = ScanEnvironment.exists
-        if !initial.hardwareSupported {
+        if !virtual && !initial.hardwareSupported {
             let message = "Serve un iPhone con LiDAR, ricostruzione mesh e profondità della scena."
             initial.suspend("Dispositivo non supportato", message)
             initial.errorMessage = message
@@ -74,6 +78,16 @@ final class ScanController: ObservableObject {
     fileprivate func connect(_ view: ARView) {
         self.view = view
         debugRenderer.connect(view)
+        if virtual {
+            room = VirtualRoom(view: view)
+            Task { @MainActor [weak self, weak view] in
+                guard let self, let view, self.view === view else { return }
+                self.snapshot.tracking = "Stanza virtuale"
+                self.snapshot.isTrackingNormal = true
+                self.snapshot.isReady = true
+            }
+            return
+        }
         guard capabilities.supported else { return }
         view.environment.sceneUnderstanding.options = [.occlusion, .physics, .collision, .receivesLighting]
         Task { [weak self, weak view] in
@@ -87,8 +101,12 @@ final class ScanController: ObservableObject {
         stopPractice()
         debugRenderer.disconnect()
         revision += 1
-        view.session.pause()
-        view.session.delegate = nil
+        room?.disconnect()
+        room = nil
+        if !virtual {
+            view.session.pause()
+            view.session.delegate = nil
+        }
         worker = nil
         self.view = nil
         markers.removeAll()
@@ -96,7 +114,7 @@ final class ScanController: ObservableObject {
     }
 
     func pause() {
-        guard capabilities.supported, !paused else { return }
+        guard !virtual, capabilities.supported, !paused else { return }
         practiceSession.pauseForUnsafeTracking()
         paused = true
         revision += 1
@@ -107,7 +125,7 @@ final class ScanController: ObservableObject {
     }
 
     func resume() {
-        guard capabilities.supported, let view else { return }
+        guard !virtual, capabilities.supported, let view else { return }
         let wasPaused = paused
         paused = false
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -139,7 +157,7 @@ final class ScanController: ObservableObject {
     }
 
     func reset() {
-        guard capabilities.supported else { return }
+        guard !virtual, capabilities.supported else { return }
         stopPractice()
         debugRenderer.clear()
         view?.session.pause()
@@ -353,9 +371,9 @@ final class ScanController: ObservableObject {
 
     func startPractice(config: MatchConfiguration = MatchConfiguration()) {
         guard snapshot.isTrackingNormal, snapshot.isReady, !paused, !practice.active,
-              let view, let worker else { return }
+              let view, worker != nil || room != nil else { return }
         practiceSession.setBoundary(radius: snapshot.arenaRadius, warning: snapshot.boundaryWarning)
-        practiceSession.start(configuration: config, view: view, worker: worker, debugRenderer: debugRenderer)
+        practiceSession.start(configuration: config, view: view, worker: worker, room: room, debugRenderer: debugRenderer)
     }
 
     func stopPractice() {

@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 7 — Stanza virtuale 0.12.1
+
+In Personalizza partita → Stanza virtuale, prova le tre modalità. Trascina un dito per mirare e due per muoverti. Verifica giroscopio in entrambi gli orientamenti orizzontali, collisioni con tavolo e pareti, pausa, rientro, schivata e raccolta. Ripeti in AR con Gioca e confronta i tempi di risposta.
+
 ## Revisione gameplay · fase 6 — HUD, audio e ondate 0.12
 
 Verifica suono con interruttore silenzioso e opzione disattivata e attivata, posizione dei ronzii e conto alla rovescia. Controlla boss alla quinta ondata, vita, munizioni e scudo dai punti di raccolta. Evita zone con ostacoli.

@@ -20,6 +20,8 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>NSMotionUsageDescription</key>
+    <string>Il giroscopio orienta la visuale nella stanza virtuale.</string>
     <key>NSCameraUsageDescription</key>
     <string>VECTOR AR utilizza la fotocamera per ricostruire l'ambiente e visualizzare il gioco in realtà aumentata.</string>
     <key>NSLocalNetworkUsageDescription</key>

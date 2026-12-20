@@ -34,6 +34,10 @@ struct SinglePlayerSetup: View {
                     .accessibilityIdentifier("setup.play")
                 NavigationLink("Prepara l’arena manualmente") { ScannerScreen(configuration: config, quickPlay: false) }
                     .accessibilityIdentifier("setup.scan")
+                NavigationLink("Stanza virtuale") { ScannerScreen(configuration: config, virtual: true) }
+                    .accessibilityIdentifier("setup.virtual")
+            } footer: {
+                Text("Stanza virtuale senza fotocamera. Trascina un dito per mirare e due per spostarti.")
             }
         }.navigationTitle("Partita singola")
     }

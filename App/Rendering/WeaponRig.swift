@@ -8,6 +8,7 @@ import simd
 @MainActor
 final class WeaponRig {
     private weak var view: ARView?
+    private weak var room: VirtualRoom?
     private var anchor: AnchorEntity?
     private var model: WeaponModel?
     private var previousCamera: Transform?
@@ -21,18 +22,21 @@ final class WeaponRig {
     private var elapsed: Float = 0
     private var visible = true
 
-    func connect(_ view: ARView, weapon: WeaponKind) {
+    func connect(_ view: ARView, weapon: WeaponKind, room: VirtualRoom? = nil) {
         guard self.view !== view || model?.kind != weapon else { return }
         disconnect()
         self.view = view
-        let cameraAnchor = AnchorEntity(.camera)
+        self.room = room
+        let cameraAnchor = room == nil ? AnchorEntity(.camera) : AnchorEntity(world: SIMD3<Float>.zero)
+        if let room { cameraAnchor.transform = Transform(matrix: room.cameraMatrix) }
         let weaponModel = WeaponModel(kind: weapon)
         cameraAnchor.name = "playerWeapon"
         cameraAnchor.addChild(weaponModel.root)
         view.scene.addAnchor(cameraAnchor)
         anchor = cameraAnchor
         model = weaponModel
-        previousCamera = view.cameraTransform
+        previousCamera = cameraAnchor.transform
+        if room == nil { previousCamera = view.cameraTransform }
         cameraAnchor.isEnabled = visible
         applyPose()
     }
@@ -54,7 +58,7 @@ final class WeaponRig {
     var muzzlePosition: SIMD3<Float>? {
         guard visible, let view, let model else { return nil }
         let local = model.root.position + model.root.orientation.act(model.muzzleOffset)
-        let world = view.cameraTransform.matrix * SIMD4<Float>(local.x, local.y, local.z, 1)
+        let world = (room?.cameraMatrix ?? view.cameraTransform.matrix) * SIMD4<Float>(local.x, local.y, local.z, 1)
         return SIMD3(world.x, world.y, world.z)
     }
 
@@ -80,7 +84,8 @@ final class WeaponRig {
         let dt = min(deltaTime, 0.05)
         elapsed += dt
         let reducedMotion = UIAccessibility.isReduceMotionEnabled
-        let camera = view.cameraTransform
+        let camera = room.map { Transform(matrix: $0.cameraMatrix) } ?? view.cameraTransform
+        if room != nil { anchor?.transform = camera }
 
         var targetSway = SIMD3<Float>.zero
         var targetRotation = SIMD3<Float>.zero
@@ -115,6 +120,7 @@ final class WeaponRig {
     func disconnect() {
         anchor?.removeFromParent()
         anchor = nil
+        room = nil
         model = nil
         view = nil
         previousCamera = nil

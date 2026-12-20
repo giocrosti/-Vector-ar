@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione gameplay · fase 7 — Stanza virtuale 0.12.1
+
+Partita senza sensori AR, mira touch e giroscopio, movimento a due dita e schermate automatiche nei test UI. Sincronizzato l’avvio delle tracce musicali.
+
 ## Revisione gameplay · fase 6 — HUD, audio e ondate 0.12
 
 Indicatori dei droni, audio posizionale, aptica per arma, pausa di 4,5 secondi, boss e raccolte in aree osservate.

@@ -63,3 +63,7 @@
 - Il multiplayer è rinviato. Quando verrà richiesto, potrà riutilizzare i modelli e le configurazioni del Core; richiederà coordinate calibrate e host autorevole.
 
 Il servizio Bonjour dichiarato segue [le indicazioni Apple sulla rete locale](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
+
+## Stanza virtuale
+
+La modalità di prova usa ARView in modalità nonAR, camera prospettica e geometrie originali con collisioni nel gruppo sceneUnderstanding. VirtualRoom fornisce posa e griglia sintetiche e riusa i test di collisione della scena tramite WorldQueries. L’accesso è esplicito da Personalizza partita. Il percorso AR continua a usare le sole osservazioni dei sensori. La CI conserva le schermate del simulatore per sette giorni.

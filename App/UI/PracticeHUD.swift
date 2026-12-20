@@ -294,6 +294,8 @@ struct PracticeHUD: View {
         .animation(reduced ? nil : .easeOut(duration: 0.1), value: pressing)
         .contentShape(Circle())
         .gesture(DragGesture(minimumDistance: 0).onChanged { _ in beginFiring() }.onEnded { _ in stopFiring() })
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue("\(match.ammo) colpi")
         .accessibilityAddTraits(.isButton).accessibilityLabel("Spara").accessibilityAction { controller.fire() }
     }
 

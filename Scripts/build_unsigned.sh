@@ -36,6 +36,8 @@ if [[ "${RUN_SIMULATOR_TESTS:-false}" == "true" ]]; then
         -derivedDataPath "$BUILD/SimulatorDerivedData" \
         -resultBundlePath "$LOGS/SimulatorTests.xcresult" \
         test 2>&1 | tee "$LOGS/simulator-tests.log"
+    xcrun xcresulttool export attachments --path "$LOGS/SimulatorTests.xcresult" --output-path "$LOGS/Screenshots"
+    test "$(find "$LOGS/Screenshots" -type f -iname '*.png' | wc -l)" -ge 2
 fi
 
 xcodebuild \
