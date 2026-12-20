@@ -48,13 +48,20 @@ final class VectorARUITests: XCTestCase {
         let room = app.buttons["setup.virtual"]
         if !room.isHittable { app.swipeUp() }
         XCTAssertTrue(room.waitForExistence(timeout: 8))
+        XCUIDevice.shared.orientation = .landscapeRight
+        defer { XCUIDevice.shared.orientation = .portrait }
+        if !room.isHittable { app.swipeUp() }
         room.tap()
         let fire = app.buttons["Spara"]
         XCTAssertTrue(fire.waitForExistence(timeout: 30))
         XCTAssertTrue(fire.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        let drones = app.descendants(matching: .any)["match.drones"]
+        let spawned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value != '0'"), object: drones)
+        XCTAssertEqual(XCTWaiter.wait(for: [spawned], timeout: 15), .completed)
         let initial = try XCTUnwrap(fire.value as? String)
         func capture(_ name: String) {
-            let shot = XCTAttachment(data: app.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+            let screen = XCUIScreen.main.screenshot()
+            let shot = XCTAttachment(data: screen.pngRepresentation, uniformTypeIdentifier: "public.png")
             shot.name = name
             shot.lifetime = .keepAlways
             add(shot)

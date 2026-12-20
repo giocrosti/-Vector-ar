@@ -68,6 +68,8 @@ struct PracticeHUD: View {
                 iconButton("xmark", label: "Termina partita") { controller.stopPractice() }
             }
             scoreboard
+                .accessibilityIdentifier("match.drones")
+                .accessibilityValue("\(match.activeDrones)")
                 .allowsHitTesting(false)
         }
     }

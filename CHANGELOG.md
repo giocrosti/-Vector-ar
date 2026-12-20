@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2
+
+Test UI con controllo dei droni attivi e cattura dello schermo in orizzontale.
+
 ## Revisione gameplay · fase 7 — Stanza virtuale 0.12.1
 
 Partita senza sensori AR, mira touch e giroscopio, movimento a due dita e schermate automatiche nei test UI. Sincronizzato l’avvio delle tracce musicali.
