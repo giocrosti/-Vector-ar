@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione gameplay · fase 0 — Taratura e diagnostica
+
+Modifica un valore per gruppo, esporta, ripristina e reimporta. Riavvia l’app e controlla i valori e il JSON diagnostico dopo una partita.
+
 ## Verifiche automatiche
 
 | Comando | Scopo |

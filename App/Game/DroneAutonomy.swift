@@ -10,6 +10,7 @@ struct DroneAutonomy {
     private(set) var route: [SIMD3<Float>] = []
     private var plannedPlayerPosition: SIMD3<Float>?
     private var needsReplan = true
+    var acceleration: Float = 2.8
     var nextPlanTime = 0.0
     private var hitPending = false
     private var lastUpdate = 0.0
@@ -88,7 +89,7 @@ struct DroneAutonomy {
         }
         guard let waypoint = route.first, speed > 0 else { motion.stop(); return nil }
         let candidate = motion.proposedPosition(from: position, towards: waypoint, deltaTime: deltaTime,
-                                               speed: speed, acceleration: 2.8, radius: radius, otherDrones: otherDrones,
+                                               speed: speed, acceleration: acceleration, radius: radius, otherDrones: otherDrones,
                                                continuingTowards: route.dropFirst().first)
         if candidate == position {
             // Separation may have changed since path planning. Try a new route

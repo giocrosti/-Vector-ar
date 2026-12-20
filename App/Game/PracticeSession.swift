@@ -61,6 +61,8 @@ final class PracticeSession {
     private let preferences = GamePreferences.shared
     private let onChange: @MainActor (PracticeSnapshot) -> Void
     private var state = PracticeSnapshot()
+    private var metrics = GameplayMetrics()
+    private var settings = GameplayTuning()
     private var rules = MatchRules(configuration: MatchConfiguration())
     private weak var view: ARView?
     private var worker: ScanSessionDelegate?
@@ -102,7 +104,9 @@ final class PracticeSession {
         clearanceInFlight = false
         effects.connect(view)
         audio.start()
-        rules = MatchRules(configuration: configuration)
+        settings = TuningStore.shared.tuning
+        metrics = GameplayMetrics()
+        rules = MatchRules(configuration: configuration, tuning: settings)
         historyRecorded = false
         state = PracticeSnapshot(active: true, message: "Cerco spazio libero verificato per i droni.")
         nextSpawnTime = 0
@@ -170,6 +174,7 @@ final class PracticeSession {
 
     func pauseForUnsafeTracking() {
         guard state.active, !state.paused, !rules.isFinished else { return }
+        metrics.record("pause.tracking")
         suspend(message: "Tracking o confini non sicuri. Fermati e riprendi quando l’ambiente è stabile.")
     }
 
@@ -297,6 +302,7 @@ final class PracticeSession {
             nextSpawnTime = ProcessInfo.processInfo.systemUptime + 0.3
             state.message = "Bersaglio eliminato!"
         case .blocked:
+            metrics.record("shot.blocked")
             if let impact { effects.impact(at: impact, blocked: true) }
             feedback(.blocked, at: impact)
             state.message = "Colpo bloccato da una superficie o da spazio non verificato."
@@ -319,6 +325,7 @@ final class PracticeSession {
               let frame = view.session.currentFrame else { return }
         guard case .normal = frame.camera.trackingState else { pauseForUnsafeTracking(); return }
         let now = ProcessInfo.processInfo.systemUptime
+        defer { metrics.recordSimulation(milliseconds: (ProcessInfo.processInfo.systemUptime - now) * 1000) }
         // Start timing at the first target or the first weapon action.
         if !drones.isEmpty || rules.stats.elapsed > 0 || rules.stats.shots > 0 || rules.isCharging {
             rules.update(deltaTime: Float(max(0, now - lastTickTime)))
@@ -346,6 +353,7 @@ final class PracticeSession {
             guard canAdvance(epoch: currentEpoch) else { return }
             if let position, rules.nextDroneKind == kind, let logical = rules.spawnDrone() {
                 let drone = ActiveDrone(logical: logical, position: position, view: view)
+                drone.autonomy.acceleration = 2.8 * settings.droneAccelerationMultiplier
                 drones[drone.id] = drone
                 drone.orient(toward: camera, previous: position, deltaTime: 1)
                 state.message = logical.isBoss ? "Boss Titan nell’arena!" : "\(logical.kind.label) in arrivo."
@@ -391,6 +399,7 @@ final class PracticeSession {
         }
         guard observation.currentClear else { removeDrone(drone.id, requeue: true); return }
         if !observation.motionClear {
+            metrics.record("drone.stopped.geometry")
             drone.stopMotion()
             drone.autonomy.clearRoute()
         }
@@ -409,11 +418,11 @@ final class PracticeSession {
                 drone.clearAttack()
                 launchProjectile(from: drone, toward: camera, damage: logical.attackDamage, worker: worker)
             }
-        } else if decision.wantsFire {
+        } else if decision.wantsFire && drones.values.filter({ $0.attackDeadline != nil }).count < settings.maxSimultaneousAttackers {
             drone.beginAttack(at: now, duration: 0.45)
         }
 
-        let speed = decision.speed * logical.speed * rules.speedMultiplier
+        let speed = decision.speed * logical.speed * rules.speedMultiplier * settings.droneSpeedMultiplier
         guard speed > 0 else {
             drone.stopMotion()
             return
@@ -455,7 +464,7 @@ final class PracticeSession {
         }
         nextProjectileID += 1
         guard let projectile = EnemyProjectile(id: nextProjectileID, origin: origin, direction: direction,
-            speed: speed, maxDistance: min(5, distance + 0.8), damage: damage, view: view) else { return }
+            speed: speed * settings.enemyProjectileSpeedMultiplier, maxDistance: min(5, distance + 0.8), damage: damage, view: view) else { return }
         projectiles[projectile.id] = projectile
         planProjectile(projectile, worker: worker, epoch: epoch)
         audio.play(.enemy, at: origin)
@@ -488,6 +497,7 @@ final class PracticeSession {
         guard delta > 0, state.active, !state.paused, !rules.isFinished,
               let frame = view?.session.currentFrame else { return }
         guard case .normal = frame.camera.trackingState else { pauseForUnsafeTracking(); return }
+        defer { metrics.recordRendering(milliseconds: (ProcessInfo.processInfo.systemUptime - now) * 1000) }
         let translation = frame.camera.transform.columns.3
         let camera = SIMD3(translation.x, translation.y, translation.z)
         let previous = previousPlayerPosition ?? camera
@@ -562,7 +572,7 @@ final class PracticeSession {
 
     private func removeDrone(_ id: Int, requeue: Bool) {
         drones.removeValue(forKey: id)?.remove()
-        if requeue { rules.discardDrone(id: id) }
+        if requeue { metrics.record("drone.removed.requeue"); rules.discardDrone(id: id) }
     }
 
     private func removeDrones(requeue: Bool) {
@@ -641,7 +651,7 @@ final class PracticeSession {
         return GameDiagnosticReport(configuration: rules.configuration, statistics: rules.stats,
             playerEnergy: rules.playerHealth, shield: rules.playerShield, weaponEnergy: rules.weaponEnergy,
             heat: rules.heat, wave: rules.wave, droneStates: lastDroneLabels, clearances: lastClearances,
-            recentShotResults: debugShots.map { $0.result.rawValue })
+            recentShotResults: debugShots.map { $0.result.rawValue }, metrics: metrics)
     }
 
     private func publish() {

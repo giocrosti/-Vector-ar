@@ -37,4 +37,5 @@ struct GameDiagnosticReport: Encodable {
     let droneStates: [String]
     let clearances: [String]
     let recentShotResults: [String]
+    var metrics: GameplayMetrics = GameplayMetrics()
 }

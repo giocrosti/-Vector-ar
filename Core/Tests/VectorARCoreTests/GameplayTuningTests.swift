@@ -1,0 +1,53 @@
+import Foundation
+import XCTest
+@testable import VectorARCore
+
+final class GameplayTuningTests: XCTestCase {
+    func testDefaultsAndWeaponSpecificSettings() {
+        var tuning = GameplayTuning()
+        XCTAssertEqual(tuning.validated(), tuning)
+        XCTAssertEqual(tuning.weapon(.pulse), WeaponTuning(damage: 25, shotsPerSecond: 4, magazineCapacity: 16))
+        XCTAssertEqual(tuning.weapon(.flux).magazineCapacity, 40)
+        XCTAssertEqual(tuning.weapon(.nova).damage, 90)
+        XCTAssertEqual(tuning.weapon(.arc).damage, 14)
+        tuning.setWeapon(WeaponTuning(damage: 30, shotsPerSecond: 8, magazineCapacity: 12), for: .pulse)
+        XCTAssertEqual(tuning.weapon(.pulse).damage, 30)
+        XCTAssertEqual(tuning.weapon(.flux), GameplayTuning().weapon(.flux))
+    }
+
+    func testJSONRoundTrip() throws {
+        var tuning = GameplayTuning()
+        tuning.droneSpeedMultiplier = 1.5
+        tuning.aimAssistDegrees = 0
+        tuning.flux.magazineCapacity = 55
+        let decoded = try JSONDecoder().decode(GameplayTuning.self, from: JSONEncoder().encode(tuning))
+        XCTAssertEqual(decoded.validated(), tuning)
+    }
+
+    func testValidationClampsAndRestoresNonFiniteFields() {
+        var tuning = GameplayTuning()
+        tuning.droneSpeedMultiplier = -.infinity
+        tuning.droneAccelerationMultiplier = -2
+        tuning.enemyFireRateMultiplier = 20
+        tuning.enemyProjectileSpeedMultiplier = .nan
+        tuning.enemyAimErrorDegrees = -3
+        tuning.aimAssistDegrees = 30
+        tuning.maxActiveDrones = 2
+        tuning.maxSimultaneousAttackers = 8
+        tuning.pulse = WeaponTuning(damage: .nan, shotsPerSecond: 0, magazineCapacity: 0)
+        let result = tuning.validated()
+        XCTAssertEqual(result.droneSpeedMultiplier, 1)
+        XCTAssertEqual(result.droneAccelerationMultiplier, GameplayTuning.movementMultiplierRange.lowerBound)
+        XCTAssertEqual(result.enemyFireRateMultiplier, GameplayTuning.enemyFireRateRange.upperBound)
+        XCTAssertEqual(result.enemyProjectileSpeedMultiplier, 1)
+        XCTAssertEqual(result.enemyAimErrorDegrees, 0)
+        XCTAssertEqual(result.aimAssistDegrees, GameplayTuning.aimAssistRange.upperBound)
+        XCTAssertEqual(result.maxSimultaneousAttackers, 2)
+        XCTAssertEqual(result.pulse.damage, 25)
+        XCTAssertEqual(result.pulse.shotsPerSecond, WeaponTuning.fireRateRange.lowerBound)
+        XCTAssertEqual(result.pulse.magazineCapacity, 1)
+        XCTAssertEqual(result.validated(), result)
+        tuning.maxActiveDrones = 99
+        XCTAssertEqual(tuning.validated().maxActiveDrones, GameplayTuning.activeDronesRange.upperBound)
+    }
+}

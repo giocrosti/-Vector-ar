@@ -88,9 +88,11 @@ public struct MatchRules: Sendable {
     private var spawnedInWave = 0
     private var pendingReplacements: [MatchDrone] = []
     private var earnedBonuses: [BonusKind] = []
+    private let tuning: GameplayTuning?
     private var shotPending = false
 
-    public init(configuration: MatchConfiguration = MatchConfiguration()) {
+    public init(configuration: MatchConfiguration = MatchConfiguration(), tuning: GameplayTuning? = nil) {
+        self.tuning = tuning
         var normalized = configuration
         if ![60, 120, 180].contains(normalized.timeLimit) { normalized.timeLimit = 60 }
         self.configuration = normalized
@@ -111,7 +113,7 @@ public struct MatchRules: Sendable {
         switch configuration.mode {
         case .training: 1
         case .timeAttack: configuration.difficulty == .easy ? 1 : 2
-        case .survival: min(4, 1 + wave)
+        case .survival: min(tuning?.maxActiveDrones ?? 4, waveDroneCount, 1 + wave)
         }
     }
 
@@ -128,8 +130,8 @@ public struct MatchRules: Sendable {
 
     public var canBeginCharge: Bool { weaponReady && configuration.weapon == .nova && !isCharging }
     /// Energy left over after the last whole shot cannot fire another round.
-    public var ammoRemaining: Int { Int(weaponEnergy / configuration.weapon.configuration.energyCost) }
-    public var magazineCapacity: Int { Int(100 / configuration.weapon.configuration.energyCost) }
+    public var ammoRemaining: Int { tuning == nil ? Int(weaponEnergy / configuration.weapon.configuration.energyCost) : Int(weaponEnergy * Float(magazineCapacity) / 100 + 0.0001) }
+    public var magazineCapacity: Int { tuning?.weapon(configuration.weapon).magazineCapacity ?? Int(100 / configuration.weapon.configuration.energyCost) }
     public var needsReload: Bool { ammoRemaining == 0 }
     public var reloadProgress: Float {
         guard reloadRemaining > 0 else { return 1 }
@@ -235,8 +237,13 @@ public struct MatchRules: Sendable {
         let weapon = configuration.weapon.configuration
         shotPending = true
         stats.shots += 1
-        weaponEnergy -= weapon.energyCost
-        cooldownRemaining = 1 / weapon.shotsPerSecond
+        if let tuning {
+            weaponEnergy = max(0, weaponEnergy - 100 / Float(magazineCapacity))
+            cooldownRemaining = 1 / tuning.weapon(configuration.weapon).shotsPerSecond
+        } else {
+            weaponEnergy -= weapon.energyCost
+            cooldownRemaining = 1 / weapon.shotsPerSecond
+        }
         heat = min(100, heat + weapon.heatPerShot)
         if heat >= 100 { isOverheated = true }
         cancelCharge()
@@ -271,9 +278,10 @@ public struct MatchRules: Sendable {
         let multiplier = activeBonuses[.scoreMultiplier] == nil ? 1 : 2
         stats.score += (10 + comboBonus) * multiplier
 
-        let absorbed = min(drones[index].shield, weapon.damage)
+        let damage = tuning?.weapon(configuration.weapon).damage ?? weapon.damage
+        let absorbed = min(drones[index].shield, damage)
         drones[index].shield -= absorbed
-        drones[index].health = max(0, drones[index].health - (weapon.damage - absorbed))
+        drones[index].health = max(0, drones[index].health - (damage - absorbed))
         if drones[index].health > 0 { return .hit }
 
         let killed = drones.remove(at: index)

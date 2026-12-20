@@ -1,5 +1,9 @@
 # Stato del progetto
 
+## Revisione gameplay
+
+- Fase 0 · Taratura e diagnostica. Parametri persistenti, scambio JSON, contatori per causa e tempi p50/p95. Prova fisica in GUIDA_TEST.md.
+
 ## VECTOR AR 0.9.0 — single player
 
 - **Gioca** apre Sopravvivenza con tracking locale ARKit e mappatura LiDAR continua. La preparazione manuale è facoltativa. Aggiunti mira con zoom, HUD laterale, doppio impulso al danno e pianificazione anticipata delle virate.

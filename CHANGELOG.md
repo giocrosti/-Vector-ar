@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione gameplay · fase 0 — Taratura e diagnostica
+
+Parametri persistenti, scambio JSON, contatori per causa e tempi p50/p95.
+
 ## 0.9.0 — partita immediata
 
 - Gioca apre Sopravvivenza. Le altre modalità hanno un avvio rapido e una preparazione facoltativa.

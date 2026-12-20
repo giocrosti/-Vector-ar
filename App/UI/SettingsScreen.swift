@@ -19,6 +19,9 @@ struct SettingsScreen: View {
                 Slider(value: $preferences.ambientVolume, in: 0...1).accessibilityLabel("Volume ambiente")
             }
             DebugOptionsSection()
+            Section("Debug") {
+                NavigationLink("Taratura") { TuningPanel() }
+            }
             Section("Grafica") {
                 Picker("Profilo", selection: $preferences.graphicsProfile) {
                     ForEach(GraphicsProfile.allCases) { profile in Text(profile.label).tag(profile) }
