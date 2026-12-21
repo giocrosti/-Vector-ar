@@ -18,12 +18,57 @@ final class BallisticsTests: XCTestCase {
 
     let forward = SIMD3<Float>(0, 0, -1)
 
-    func testAssistNarrowsWithDistanceAndAim() {
-        let offset = SIMD3<Float>(0.16, 0, -3)
-        XCTAssertNotNil(Ballistics.assistAngle(to: offset, forward: forward, degrees: 4, aiming: false))
-        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, degrees: 4, aiming: true))
-        XCTAssertNil(Ballistics.assistAngle(to: offset * 3, forward: forward, degrees: 4, aiming: false))
-        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, degrees: 0, aiming: false))
+    func testAssistanceIncreasesInADSAndFallsOffAfterEightMeters() {
+        var tuning = GameplayTuning()
+        tuning.aimAssistDegrees = 6
+        tuning.assistRange = 8
+        tuning.adsAssistMultiplier = 1.25
+        tuning.autoAssistMultiplier = 0.7
+        let offset = SIMD3<Float>(0.35, 0, -3)
+        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .pulse, aiming: false))
+        XCTAssertNotNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .pulse, aiming: true))
+        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .flux, aiming: true))
+        XCTAssertNil(Ballistics.assistAngle(to: offset * 4, forward: forward, tuning: tuning, weapon: .pulse, aiming: true))
+        tuning.aimAssistDegrees = 0
+        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .pulse, aiming: true))
+    }
+
+    func testSweepUsesScaledRadiusAndSurfaceTolerance() throws {
+        var tuning = GameplayTuning()
+        tuning.hitboxScale = 1.25
+        tuning.bulletRadius = 0.05
+        tuning.meshTolerance = 0.015
+        let target = Ballistics.Target(id: 1, center: [0.27, 0, -3], radius: 0.2)
+        var probe = GameplayMetrics.ShotProbe()
+        let hit = Ballistics.contact(origin: .zero, direction: forward, range: 30,
+            targets: [target], castDistances: [:], surface: nil, tuning: tuning, probe: &probe)
+        let entry = try XCTUnwrap(hit.distance)
+        XCTAssertEqual(hit.targetID, target.id)
+        XCTAssertEqual(hit.registration, "sphere")
+        for (surface, expected) in [(entry - 0.01, target.id as Int?), (entry - 0.02, nil)] {
+            let contact = Ballistics.contact(origin: .zero, direction: forward, range: 30,
+                targets: [target], castDistances: [:], surface: surface, tuning: tuning, probe: &probe)
+            XCTAssertEqual(contact.targetID, expected)
+        }
+    }
+
+    func testNearestContactIncludesMissingTriggerAndRejectsOcclusion() {
+        var tuning = GameplayTuning()
+        tuning.hitboxScale = 1
+        tuning.bulletRadius = 0.02
+        tuning.meshTolerance = 0.01
+        let near = Ballistics.Target(id: 1, center: [0, 0, -2], radius: 0.2)
+        let far = Ballistics.Target(id: 2, center: [0, 0, -4], radius: 0.2)
+        var probe = GameplayMetrics.ShotProbe()
+        let hit = Ballistics.contact(origin: .zero, direction: forward, range: 30,
+            targets: [far, near], castDistances: [far.id: 3.78], surface: nil, tuning: tuning, probe: &probe)
+        XCTAssertEqual(hit.targetID, near.id)
+        let blocked = Ballistics.contact(origin: .zero, direction: forward, range: 30,
+            targets: [far, near], castDistances: [far.id: 3.78, near.id: 1.78],
+            surface: 1.7, tuning: tuning, probe: &probe)
+        XCTAssertNil(blocked.targetID)
+        XCTAssertEqual(blocked.distance, 1.7)
+        XCTAssertEqual(blocked.registration, "surface")
     }
 
     func testArcAndFluxSpread() {

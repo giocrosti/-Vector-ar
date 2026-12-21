@@ -42,8 +42,18 @@ final class VectorARUITests: XCTestCase {
 
     @MainActor
     func testTenStaticShotsAtThreeMetres() throws {
+        try runShotTest(moving: false)
+    }
+
+    @MainActor
+    func testTwentyMovingShots() throws {
+        try runShotTest(moving: true)
+    }
+
+    @MainActor
+    private func runShotTest(moving: Bool) throws {
         let app = XCUIApplication()
-        app.launchArguments.append("-StaticShotTest")
+        app.launchArguments.append(moving ? "-MovingShotTest" : "-StaticShotTest")
         app.launch()
         let setup = app.buttons["home.setup"]
         XCTAssertTrue(setup.waitForExistence(timeout: 20))
@@ -79,16 +89,33 @@ final class VectorARUITests: XCTestCase {
         }
         var previous = try read(0)
         var lostHealth = false
-        for count in 1...10 {
+        let total = moving ? 20 : 10
+        for count in 1...total {
+            if !moving && (count == 1 || count == 6) {
+                XCUIDevice.shared.orientation = count == 1 ? .landscapeRight : .landscapeLeft
+                let reticle = app.descendants(matching: .any)["match.reticle"]
+                XCTAssertTrue(reticle.waitForExistence(timeout: 10))
+                let expected = app.frame
+                let deadline = Date(timeIntervalSinceNow: 10)
+                repeat {
+                    let frame = reticle.frame
+                    if abs(frame.midX - expected.midX) < 2 && abs(frame.midY - expected.midY) < 2 { break }
+                    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+                } while Date() < deadline
+                XCTAssertEqual(reticle.frame.midX, app.frame.midX, accuracy: 2)
+                XCTAssertEqual(reticle.frame.midY, app.frame.midY, accuracy: 2)
+            }
+            // read() returns only after reload and cooldown have completed.
             fire.tap()
             let current = try read(count)
             if previous[3] == current[3] && current[2] < previous[2] { lostHealth = true }
-            print("STATIC_SHOT shots=\(current[0]) hits=\(current[1]) hull=\(current[2]) kills=\(current[3]) trigger=\(current[4]) sphere=\(current[5]) surface=\(current[6])")
+            let label = moving ? "MOVING_SHOT" : "STATIC_SHOT"
+            print("\(label) shots=\(current[0]) hits=\(current[1]) hull=\(current[2]) kills=\(current[3]) trigger=\(current[4]) sphere=\(current[5]) surface=\(current[6])")
             previous = current
         }
-        XCTAssertEqual(previous[0], 10)
-        XCTAssertGreaterThanOrEqual(previous[1], 9)
-        XCTAssertTrue(lostHealth, "Lo scafo deve perdere vita prima della distruzione")
+        XCTAssertEqual(previous[0], total)
+        XCTAssertGreaterThanOrEqual(previous[1], moving ? 12 : 9)
+        if !moving { XCTAssertTrue(lostHealth, "Lo scafo deve perdere vita prima della distruzione") }
     }
 
     @MainActor

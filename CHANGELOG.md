@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione del combattimento · fase 1 — Registrazione dei colpi
+
+Risoluzione separata tra bersagli e superfici, raggio di tiro indipendente dal movimento, assistenza in mira e Phantom colpibile. Le tarature aggiuntive usano controlli con limiti e valori predefiniti per i profili precedenti.
+
 ## Diagnostica dei colpi · fase 0
 
 Cinque esiti per sparo, distanza tra superficie e bersaglio nei blocchi, overlay e JSON. Aggiunta una prova UI con dieci tocchi su bersaglio statico a 3 m. Recupero dei trigger mancanti sulla sfera originale davanti alla prima superficie, condiviso col mirino. Nessuna modifica al bilanciamento.

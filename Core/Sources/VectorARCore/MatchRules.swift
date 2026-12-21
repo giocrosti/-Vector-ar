@@ -111,6 +111,7 @@ public struct MatchRules: Sendable {
     public private(set) var cooldownRemaining: Float = 0
     public private(set) var activeBonuses: [BonusKind: Float] = [:]
     public private(set) var endReason: MatchEndReason?
+    public var trainingDrone: DroneKind?
     private var nextID = 0
     private var spawnedInWave = 0
     private var pendingReplacements: [MatchDrone] = []
@@ -184,6 +185,7 @@ public struct MatchRules: Sendable {
     public var nextDroneKind: DroneKind? {
         guard !isFinished, intermission == 0, drones.count < maxActiveDrones else { return nil }
         if let replacement = pendingReplacements.first { return replacement.kind }
+        if configuration.mode == .training, let trainingDrone { return trainingDrone }
         if configuration.mode != .survival { return DroneKind.allCases[nextID % DroneKind.allCases.count] }
         guard spawnedInWave < waveDroneCount else { return nil }
         if wave.isMultiple(of: 5) && spawnedInWave == waveDroneCount - 1 { return .titan }

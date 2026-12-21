@@ -54,7 +54,8 @@ struct PracticeHUD: View {
 
     private var droneStatus: String {
         #if DEBUG && targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
+        if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") ||
+            ProcessInfo.processInfo.arguments.contains("-MovingShotTest") {
             let ready = match.staticTestReady ? "ready" : "waiting"
             let trigger = match.shotCounts["registration.trigger"] ?? 0
             let sphere = match.shotCounts["registration.sphere"] ?? 0

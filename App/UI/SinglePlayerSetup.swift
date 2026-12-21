@@ -7,6 +7,9 @@ struct SinglePlayerSetup: View {
         if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
             return MatchConfiguration(mode: .training, weapon: .pulse, trainingTarget: .staticTarget)
         }
+        if ProcessInfo.processInfo.arguments.contains("-MovingShotTest") {
+            return MatchConfiguration(mode: .training, weapon: .pulse, trainingTarget: .moving)
+        }
         #endif
         return MatchConfiguration(weapon: GamePreferences.shared.selectedWeapon)
     }()

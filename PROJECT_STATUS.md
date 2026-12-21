@@ -1,8 +1,12 @@
 # Stato del progetto
 
+## Revisione del combattimento · fase 1 — Registrazione dei colpi
+
+Registrazione dei colpi. Verifica in corso in CI, prove iPhone in GUIDA_TEST.md.
+
 ## Diagnostica dei colpi · fase 0
 
-[CI fase 0](https://github.com/giocrosti/-Vector-ar/actions/runs/50882219807) superata con 100 test Core, 6 UI, 7 Python e build arm64. Nessun artefatto pubblicato. Pulse a 3 m sul simulatore da 0/10 a 10/10, due distruzioni. Tutti i colpi recuperati sulla sfera originale, nessun contatto diretto con il trigger. Verificare su iPhone con Raggi di tiro e JSON. Fase 1 non avviata.
+[CI fase 0](https://github.com/giocrosti/-Vector-ar/actions/runs/50882219807) superata con 100 test Core, 6 UI, 7 Python e build arm64. Nessun artefatto pubblicato. Pulse a 3 m sul simulatore da 0/10 a 10/10, due distruzioni. Tutti i colpi recuperati sulla sfera originale, nessun contatto diretto con il trigger. Verificare su iPhone con Raggi di tiro e JSON.
 
 ## VECTOR AR · single player
 

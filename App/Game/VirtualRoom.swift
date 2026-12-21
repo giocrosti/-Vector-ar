@@ -88,7 +88,7 @@ final class VirtualRoom: NSObject, WorldQueries {
         // The instrumented ten-shot run measures scene queries, not the CPU
         // illustration. Keep RealityKit, controls and normal screenshot tests live.
         #if DEBUG
-        if !ProcessInfo.processInfo.arguments.contains("-StaticShotTest") { view.addSubview(projection) }
+        if !ProcessInfo.processInfo.arguments.contains("-StaticShotTest") && !ProcessInfo.processInfo.arguments.contains("-MovingShotTest") { view.addSubview(projection) }
         #else
         view.addSubview(projection)
         #endif
@@ -197,6 +197,15 @@ final class VirtualRoom: NSObject, WorldQueries {
         }
         return true
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    func aimForTest(at target: SIMD3<Float>) {
+        let v = target - position
+        yaw = atan2(-v.x, -v.z)
+        pitch = atan2(v.y, hypot(v.x, v.z))
+        updateCamera()
+    }
+    #endif
 
     private func updateCamera() {
         #if targetEnvironment(simulator)

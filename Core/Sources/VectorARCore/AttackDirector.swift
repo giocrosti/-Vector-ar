@@ -98,7 +98,7 @@ public struct AttackDirector: Sendable {
         case .hard: offset = 1
         case .expert: offset = 2
         }
-        let tuning = tuning.validated()
+        let tuning = tuning.validatedEnemyFire()
         return min(tuning.maxActiveDrones, max(1, tuning.maxSimultaneousAttackers + offset))
     }
 
@@ -107,7 +107,7 @@ public struct AttackDirector: Sendable {
                                 difficulty: Difficulty, tuning: GameplayTuning) -> [EnemyAttackEvent] {
         guard playerPosition.isFinitePoint, deltaTime.isFinite, deltaTime > 0 else { return [] }
         let dt = min(0.05, deltaTime)
-        let tuning = tuning.validated()
+        let tuning = tuning.validatedEnemyFire()
         let velocity = playerVelocity.isFinitePoint ? Self.limited(playerVelocity, magnitude: 6) : .zero
         let visible = drones.filter {
             $0.visible && $0.position.isFinitePoint && $0.radius.isFinite && $0.radius > 0

@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione del combattimento · fase 1 — Registrazione dei colpi
+
+Prova entrambe le rotazioni con bersaglio statico, poi con Scout in movimento. Confronta ADS e tiro libero a 3 e 8 m. Prova il Phantom mimetizzato e confronta un bersaglio vicino al bordo di un mobile con uno interamente dietro una parete. Verifica nella diagnostica gli esiti e la distanza dalla superficie.
+
 ## Diagnostica dei colpi · fase 0
 
 - Su iPhone abilita Raggi di tiro nella diagnostica. In Allenamento scegli Statici e Pulse. Mantieni il telefono fermo, attendi il nuovo drone dopo ogni distruzione e conta dieci colpi. Confronta Scafo + Scudo con il totale a segno. Scudo indica assorbimento completo.

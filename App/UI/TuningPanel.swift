@@ -68,6 +68,13 @@ struct TuningPanel: View {
             } footer: {
                 Text("Imposta 0° per disattivare la mira assistita.")
             }
+            ForEach(Array(Set(TuningControl.allCases.map { $0.spec.group })).sorted(), id: \.self) { group in
+                Section(group) {
+                    ForEach(TuningControl.allCases.filter { $0.spec.group == group }, id: \.self) { key in
+                        slider(key.spec.title, value: controlBinding(key), in: key.spec.range, step: key.spec.step)
+                    }
+                }
+            }
             ForEach(WeaponKind.allCases, id: \.self) { kind in
                 Section(kind.label) {
                     slider(kind == .arc ? "Danni per raggio" : "Danni", value: weaponBinding(\.damage, for: kind), in: WeaponTuning.damageRange, step: 1)
@@ -113,6 +120,14 @@ struct TuningPanel: View {
         }
     }
 
+    private func controlBinding(_ key: TuningControl) -> Binding<Float> {
+        Binding(get: { store.tuning[key] }, set: { value in
+            var tuning = store.tuning
+            tuning[key] = value
+            store.replace(with: tuning)
+        })
+    }
+
     private func binding<Value>(_ path: WritableKeyPath<GameplayTuning, Value>) -> Binding<Value> {
         Binding(get: { store.tuning[keyPath: path] }, set: { value in
             var tuning = store.tuning
@@ -134,7 +149,7 @@ struct TuningPanel: View {
     private func slider(_ label: String, value: Binding<Float>, in range: ClosedRange<Float>,
                         step: Float, unit: String = "") -> some View {
         VStack(alignment: .leading) {
-            LabeledContent(label, value: value.wrappedValue.formatted(.number.precision(.fractionLength(0...2))) + unit)
+            LabeledContent(label, value: value.wrappedValue.formatted(.number.precision(.fractionLength(0...3))) + unit)
             Slider(value: value, in: range, step: step).accessibilityLabel(label)
         }
     }

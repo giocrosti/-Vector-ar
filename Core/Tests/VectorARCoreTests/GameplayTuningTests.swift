@@ -15,6 +15,22 @@ final class GameplayTuningTests: XCTestCase {
         XCTAssertEqual(tuning.weapon(.flux), GameplayTuning().weapon(.flux))
     }
 
+    func testLegacyControlsAndHitboxLimits() throws {
+        var settings = GameplayTuning()
+        settings.hitboxScale = 9
+        XCTAssertEqual(settings.hitboxScale, 1.8)
+        settings.meshTolerance = -1
+        XCTAssertEqual(settings.meshTolerance, 0)
+        let encoded = try JSONEncoder().encode(GameplayTuning())
+        let old = try JSONDecoder().decode(GameplayTuning.self, from: encoded)
+        XCTAssertEqual(old.hitboxScale, 1.35)
+        XCTAssertEqual(old.meshTolerance, 0.20)
+        XCTAssertEqual(old.aimAssistDegrees, 6)
+        for key in TuningControl.allCases {
+            XCTAssertTrue(key.spec.range.contains(key.spec.initial))
+        }
+    }
+
     func testJSONRoundTrip() throws {
         var tuning = GameplayTuning()
         tuning.droneSpeedMultiplier = 1.5

@@ -11,6 +11,8 @@ final class ActiveDrone {
     let radius: Float
     let anchor: AnchorEntity
     let model: Entity
+    let hitbox = Entity()
+    private let phantomOpacity: Float
     static let targetGroup = CollisionGroup(rawValue: 1 << 20)
     private let hitFlash: ModelEntity
     let appearance: DroneAppearance
@@ -29,18 +31,21 @@ final class ActiveDrone {
     private var warningStart = 0.0
     private let warning = ModelEntity(mesh: .generateSphere(radius: 0.032), materials: [UnlitMaterial(color: .systemOrange)])
 
-    init(logical: MatchDrone, position: SIMD3<Float>, view: ARView) {
+    init(logical: MatchDrone, position: SIMD3<Float>, view: ARView, tuning: GameplayTuning = GameplayTuning()) {
         id = logical.id
         kind = logical.kind
         radius = logical.radius
+        phantomOpacity = tuning.phantomOpacity
         steering = DroneSteering(kind: logical.kind, id: logical.id, position: position)
         anchor = AnchorEntity(world: SIMD3<Float>.zero)
         model = DroneVisual.make(logical.kind)
         appearance = DroneAppearance(model: model)
         hitFlash = ModelEntity(mesh: .generateSphere(radius: radius * 0.88), materials: [UnlitMaterial(color: .white)])
         model.name = "target-\(logical.id)"
-        model.components.set(CollisionComponent(shapes: [.generateSphere(radius: radius)],
+        hitbox.name = "hitbox-\(logical.id)"
+        hitbox.components.set(CollisionComponent(shapes: [.generateSphere(radius: radius * tuning.hitboxScale)],
             mode: .trigger, filter: CollisionFilter(group: Self.targetGroup, mask: [])))
+        model.addChild(hitbox)
         hitFlash.isEnabled = false
         model.addChild(hitFlash)
         anchor.addChild(model)
@@ -90,6 +95,10 @@ final class ActiveDrone {
         orient(toward: camera, previous: previous, deltaTime: deltaTime)
         appearance.update(elapsed: elapsed, deltaTime: deltaTime, distance: simd_distance(camera, position),
                           health: autonomy.health, detailed: detailed, reduced: reduced)
+        if kind == .phantom && camouflaged {
+            let flicker: Float = reduced ? 1 : 0.8 + 0.2 * sin(elapsed * 31 + Float(id))
+            model.components.set(OpacityComponent(opacity: phantomOpacity * flicker))
+        }
         if let floor, visible, floor < position.y {
             shadow.isEnabled = true
             shadow.position = [position.x, floor + 0.008, position.z]
@@ -101,9 +110,12 @@ final class ActiveDrone {
         }
     }
 
+    private var camouflaged = false
+
     func updateVisibility(camouflaged: Bool) {
-        visible = !camouflaged
-        model.isEnabled = visible
+        guard self.camouflaged != camouflaged else { return }
+        self.camouflaged = camouflaged
+        model.components.set(OpacityComponent(opacity: camouflaged ? phantomOpacity : 1))
     }
 
     func orient(toward camera: SIMD3<Float>, previous: SIMD3<Float>, deltaTime: Float) {

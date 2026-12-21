@@ -128,7 +128,16 @@ private struct ReticleView: View {
 
     var body: some View {
         ZStack {
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
+                reticle.accessibilityElement().accessibilityLabel("Reticolo")
+                    .accessibilityIdentifier("match.reticle")
+            } else {
+                reticle.accessibilityHidden(true)
+            }
+            #else
             reticle.accessibilityHidden(true)
+            #endif
             ammunitionReadout.offset(y: 62)
         }
         .frame(width: 176, height: 170)

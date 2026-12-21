@@ -36,7 +36,19 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
     /// Angular error in degrees at normal difficulty.
     public var enemyAimErrorDegrees: Float = 2.5
     public var maxSimultaneousAttackers: Int = 2
-    public var aimAssistDegrees: Float = 4
+    public var aimAssistDegrees: Float = 6
+    private var controls: [String: Float]?
+
+    public subscript(_ key: TuningControl) -> Float {
+        get {
+            let spec = key.spec
+            return bounded(controls?[key.rawValue] ?? spec.initial, spec.range, fallback: spec.initial)
+        }
+        set {
+            if controls == nil { controls = [:] }
+            controls?[key.rawValue] = bounded(newValue, key.spec.range, fallback: key.spec.initial)
+        }
+    }
     public var maxActiveDrones: Int = 4
 
     public var pulse = WeaponTuning(damage: 25, shotsPerSecond: 4, magazineCapacity: 16)
@@ -44,6 +56,13 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
     public var nova = WeaponTuning(damage: 90, shotsPerSecond: 1, magazineCapacity: 5)
     public var arc = WeaponTuning(damage: 14, shotsPerSecond: 1.4, magazineCapacity: 6)
 
+    public var hitboxScale: Float { get { self[.hitboxScale] } set { self[.hitboxScale] = newValue } }
+    public var meshTolerance: Float { get { self[.meshTolerance] } set { self[.meshTolerance] = newValue } }
+    public var bulletRadius: Float { get { self[.bulletRadius] } set { self[.bulletRadius] = newValue } }
+    public var assistRange: Float { get { self[.assistRange] } set { self[.assistRange] = newValue } }
+    public var adsAssistMultiplier: Float { get { self[.adsAssistMultiplier] } set { self[.adsAssistMultiplier] = newValue } }
+    public var autoAssistMultiplier: Float { get { self[.autoAssistMultiplier] } set { self[.autoAssistMultiplier] = newValue } }
+    public var phantomOpacity: Float { get { self[.phantomOpacity] } set { self[.phantomOpacity] = newValue } }
     public init() {}
 
     public func weapon(_ kind: WeaponKind) -> WeaponTuning {
@@ -64,18 +83,27 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
         }
     }
 
-    /// Applies bounds before settings are persisted or used in the simulation.
-    public func validated() -> Self {
-        let defaults = Self()
+    /// The attack director runs at 60 Hz. Do not copy and validate every
+    /// control or weapon for each step.
+    func validatedEnemyFire() -> Self {
         var result = self
-        result.droneSpeedMultiplier = bounded(droneSpeedMultiplier, Self.movementMultiplierRange, fallback: defaults.droneSpeedMultiplier)
-        result.droneAccelerationMultiplier = bounded(droneAccelerationMultiplier, Self.movementMultiplierRange, fallback: defaults.droneAccelerationMultiplier)
+        let defaults = Self()
         result.enemyFireRateMultiplier = bounded(enemyFireRateMultiplier, Self.enemyFireRateRange, fallback: defaults.enemyFireRateMultiplier)
         result.enemyProjectileSpeedMultiplier = bounded(enemyProjectileSpeedMultiplier, Self.projectileSpeedRange, fallback: defaults.enemyProjectileSpeedMultiplier)
         result.enemyAimErrorDegrees = bounded(enemyAimErrorDegrees, Self.enemyAimErrorRange, fallback: defaults.enemyAimErrorDegrees)
-        result.aimAssistDegrees = bounded(aimAssistDegrees, Self.aimAssistRange, fallback: defaults.aimAssistDegrees)
         result.maxActiveDrones = min(Self.activeDronesRange.upperBound, max(Self.activeDronesRange.lowerBound, maxActiveDrones))
         result.maxSimultaneousAttackers = min(result.maxActiveDrones, max(1, maxSimultaneousAttackers))
+        return result
+    }
+
+    /// Applies bounds before settings are persisted or used in the simulation.
+    public func validated() -> Self {
+        let defaults = Self()
+        var result = validatedEnemyFire()
+        for key in TuningControl.allCases where controls?[key.rawValue] != nil { result[key] = self[key] }
+        result.droneSpeedMultiplier = bounded(droneSpeedMultiplier, Self.movementMultiplierRange, fallback: defaults.droneSpeedMultiplier)
+        result.droneAccelerationMultiplier = bounded(droneAccelerationMultiplier, Self.movementMultiplierRange, fallback: defaults.droneAccelerationMultiplier)
+        result.aimAssistDegrees = bounded(aimAssistDegrees, Self.aimAssistRange, fallback: defaults.aimAssistDegrees)
         for kind in WeaponKind.allCases {
             result.setWeapon(weapon(kind).validated(fallback: defaults.weapon(kind)), for: kind)
         }

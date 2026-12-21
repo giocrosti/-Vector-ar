@@ -131,6 +131,16 @@ final class PracticeSession {
     private var lastDroneLabels: [String] = []
     private var lastClearances: [String] = []
     private var lastDiagnosticReport: GameDiagnosticReport?
+    #if DEBUG && targetEnvironment(simulator)
+    private var movingShotTest: Bool {
+        world is VirtualRoom && ProcessInfo.processInfo.arguments.contains("-MovingShotTest")
+    }
+
+    private func aimMovingTest() {
+        guard movingShotTest, let room = world as? VirtualRoom, let drone = drones.values.first else { return }
+        room.aimForTest(at: drone.model.position(relativeTo: nil))
+    }
+    #endif
 
     init(onChange: @escaping @MainActor (PracticeSnapshot) -> Void) {
         self.onChange = onChange
@@ -166,6 +176,9 @@ final class PracticeSession {
         state = PracticeSnapshot(active: true, message: "Cerco spazio libero verificato per i droni.")
         nextSpawnTime = 0
         if let room { world = room } else { world = ARWorldQueries(view: view) }
+        #if DEBUG && targetEnvironment(simulator)
+        if movingShotTest { rules.trainingDrone = .scout }
+        #endif
         simulationTime = 0
         lastHUD = 0
         blockedInput = false
@@ -300,57 +313,11 @@ final class PracticeSession {
         publish()
     }
 
-    private func aimDirection(origin: SIMD3<Float>, forward: SIMD3<Float>, range: Float,
-                              world: any WorldQueries) -> SIMD3<Float> {
-        guard settings.aimAssistDegrees > 0 else { return forward }
-        var best = Float.infinity
-        var direction = forward
-        for drone in drones.values where drone.visible {
-            let offset = drone.position - origin
-            if ArenaCollision.raySphere(origin: origin, direction: forward, center: drone.position,
-                                        radius: drone.radius, maxDistance: range) != nil { return forward }
-            guard simd_length(offset) <= range,
-                  let angle = Ballistics.assistAngle(to: offset, forward: forward,
-                    degrees: settings.aimAssistDegrees, aiming: aiming), angle < best,
-                  world.clear(origin, drone.position) else { continue }
-            best = angle
-            direction = simd_normalize(offset)
-        }
-        return direction
-    }
-
-    /// The simulator can omit trigger colliders. Use the same sphere and ray for
-    /// reticle and shot, never extending the ray through the first surface.
-    private func contact(in view: ARView, origin: SIMD3<Float>, direction: SIMD3<Float>,
-                         range: Float, probe: inout GameplayMetrics.ShotProbe,
-                         diagnose: Bool) -> (target: ActiveDrone?, distance: Float?) {
-        let hit = view.scene.raycast(origin: origin, direction: direction, length: range,
-            query: .nearest, mask: [.sceneUnderstanding, ActiveDrone.targetGroup], relativeTo: nil).first
-        if let hit, let drone = drones.values.first(where: { $0.visible && $0.model === hit.entity }) {
-            if diagnose { metrics.record("registration.trigger") }
-            return (drone, hit.distance)
-        }
-        var best: ActiveDrone?
-        var distance = hit?.distance
-        for drone in drones.values {
-            guard let entry = ArenaCollision.raySphere(origin: origin, direction: direction,
-                center: drone.model.position(relativeTo: nil), radius: drone.radius, maxDistance: range) else { continue }
-            probe.observe(entry: entry, visible: drone.visible, surface: hit?.distance)
-            if drone.visible && Ballistics.precedesSurface(entry: entry, surface: distance) {
-                best = drone
-                distance = entry
-            }
-        }
-        if diagnose {
-            if best != nil { metrics.record("registration.sphere") }
-            else if hit != nil { metrics.record("registration.surface") }
-            else { metrics.record("registration.empty") }
-        }
-        return (best, distance)
-    }
-
     private func submitShot() {
         guard !blockedInput, state.active, !state.paused, !rules.isFinished, let world, let view else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        aimMovingTest()
+        #endif
         let transform = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
         let origin: SIMD3<Float>
         let forward: SIMD3<Float>
@@ -365,7 +332,6 @@ final class PracticeSession {
         }
         guard rules.fire() else { return }
         let weapon = rules.configuration.weapon
-        let config = weapon.configuration
         let offset = transform * SIMD4<Float>(0.12, -0.10, -0.35, 1)
         let fallback = SIMD3(offset.x, offset.y, offset.z)
         let muzzle = rig.muzzlePosition ?? fallback
@@ -373,51 +339,32 @@ final class PracticeSession {
         state.shotSequence += 1
         rig.fire()
         feedback(.weapon(weapon), at: start)
-        let aim = aimDirection(origin: origin, forward: forward, range: config.range, world: world)
-        let rays = Ballistics.rays(for: weapon, forward: aim, aiming: aiming,
-            phase: Float.random(in: 0...2 * .pi), sample: Float.random(in: 0...1))
-        var impacts: [ShotImpact] = []
+        let resolver = ShotResolver(view: view, world: world, drones: Array(drones.values), tuning: settings)
+        let shot = resolver.resolve(origin: origin, forward: forward, weapon: weapon, damage: rules.weaponDamage,
+            aiming: aiming, phase: Float.random(in: 0...2 * .pi), sample: Float.random(in: 0...1))
+        let impacts = shot.impacts
         var shieldContacts: [Int: SIMD3<Float>] = [:]
-        var probe = GameplayMetrics.ShotProbe()
-        var blocked = false
-        for direction in rays {
-            let contact = self.contact(in: view, origin: origin, direction: direction, range: config.range,
-                                  probe: &probe, diagnose: true)
-            let target = contact.target
-            let hit = contact.distance
-            let distance = hit ?? config.range
-            let end = origin + direction * distance
-            let result: ShotResult = target != nil ? .hit : hit != nil ? .blocked : .miss
-            if let target {
-                if let logical = rules.drone(id: target.id), logical.shield > 0 {
-                    shieldContacts[target.id] = end
-                }
-                impacts.append(ShotImpact(targetID: target.id, damage: rules.weaponDamage * config.damageMultiplier(at: distance),
-                                          distance: distance))
-            } else if hit != nil { blocked = true }
-            if config.blastRadius > 0 && hit != nil {
-                for nearby in drones.values where nearby.id != target?.id {
-                    let separation = simd_distance(nearby.position, end)
-                    guard separation <= config.blastRadius, world.clear(end - direction * 0.025, nearby.position) else { continue }
-                    impacts.append(ShotImpact(targetID: nearby.id, damage: rules.weaponDamage * (1 - 0.5 * separation / config.blastRadius),
-                                              distance: distance))
-                }
+        for ray in shot.rays {
+            let end = ray.endpoint
+            let hit = ray.contact.distance != nil
+            metrics.record("registration.\(ray.contact.registration)")
+            if let id = ray.contact.targetID, let logical = rules.drone(id: id), logical.shield > 0 {
+                shieldContacts[id] = end
             }
             effects.beam(origin: start, direction: end - start, distance: simd_distance(start, end), weapon: weapon)
-            if hit != nil { effects.impact(at: end, blocked: target == nil) }
-            noteDebugShot(DebugShotData(start: start, end: end, result: result, hasImpact: hit != nil))
+            if hit { effects.impact(at: end, blocked: ray.contact.targetID == nil) }
+            noteDebugShot(DebugShotData(start: start, end: end, result: ray.result, hasImpact: hit))
         }
-        let result: ShotResult = impacts.isEmpty ? (blocked ? .blocked : .miss) : .hit
         let before = rules.drones
         let oldWave = rules.wave
-        guard let resolution = rules.resolveShot(result, impacts: impacts) else { return }
+        guard let resolution = rules.resolveShot(shot.result, impacts: impacts) else { return }
         if rules.wave != oldWave {
             waveBannerEnd = simulationTime + Double(rules.intermission) + 1.8
             nextPickup = simulationTime
             removeProjectiles()
             director.reset()
         }
-        metrics.recordShot(resolution, number: rules.stats.shots, probe: probe, before: before, after: rules.drones)
+        metrics.recordShot(resolution, number: rules.stats.shots, probe: shot.probe, before: before, after: rules.drones)
         state.shotCounts = metrics.counters
         state.lastBlockGap = metrics.blockedShots.last?.gapMeters
         if resolution == .hit || resolution == .destroyed {
@@ -528,15 +475,25 @@ final class PracticeSession {
             drone.renderFrame(deltaTime: dt * Float(steps), camera: camera, elapsed: rules.stats.elapsed,
                 now: simulationTime, detailed: detail && simd_distance(camera, drone.position) < 5.5, reduced: effects.reduced)
         }
+        #if DEBUG && targetEnvironment(simulator)
+        aimMovingTest()
+        #endif
+        let reticleMatrix = (world as? VirtualRoom)?.cameraMatrix ?? transform
+        let reticleAxis = reticleMatrix.columns.2
+        let reticleRay = world is VirtualRoom ? nil : view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
+        let reticleOrigin = reticleRay?.origin ?? camera
+        let reticleForward = simd_normalize(reticleRay?.direction ?? -SIMD3(reticleAxis.x, reticleAxis.y, reticleAxis.z))
+        let weapon = rules.configuration.weapon
+        let resolver = ShotResolver(view: view, world: world, drones: Array(drones.values), tuning: settings)
+        let reticleAim = resolver.aimDirection(origin: reticleOrigin, forward: reticleForward, weapon: weapon, aiming: aiming)
         var reticleProbe = GameplayMetrics.ShotProbe()
-        aimedID = contact(in: view, origin: camera, direction: forward,
-                          range: rules.configuration.weapon.configuration.range,
-                          probe: &reticleProbe, diagnose: false).target?.id
+        aimedID = resolver.contact(origin: reticleOrigin, direction: reticleAim,
+                                  range: weapon.configuration.range, probe: &reticleProbe).targetID
         let onTarget = aimedID != nil
         if simulationTime - lastHUD >= 0.05 || state.onTarget != onTarget {
             state.onTarget = onTarget
             lastHUD = simulationTime
-            let inverse = transform.inverse
+            let inverse = reticleMatrix.inverse
             state.indicators = drones.values.compactMap { drone in
                 guard drone.visible else { return nil }
                 let local = inverse * SIMD4<Float>(drone.position, 1)
@@ -606,11 +563,14 @@ final class PracticeSession {
             candidates += outer.map { camera + simd_normalize($0 - camera) * 2.2 }
             candidates.append(camera + forward * 1.5)
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if movingShotTest { candidates = [camera + forward * 3.5] }
+        #endif
         for point in candidates {
             guard drones.values.allSatisfy({ simd_distance(point, $0.position) > radius + $0.radius + 0.2 }),
                   world.clear(camera, point), !world.overlaps(point, radius: radius),
                   let logical = rules.spawnDrone() else { continue }
-            let drone = ActiveDrone(logical: logical, position: point, view: view)
+            let drone = ActiveDrone(logical: logical, position: point, view: view, tuning: settings)
             arrival.show(in: view, at: point, phantom: kind == .phantom)
             audio.play(.bonus, at: point)
             drones[drone.id] = drone
@@ -886,7 +846,9 @@ final class PracticeSession {
         state.activeDrones = drones.count
         #if DEBUG && targetEnvironment(simulator)
         state.staticTestReady = false
-        if let room = world as? VirtualRoom, let drone = drones.values.first,
+        if movingShotTest {
+            state.staticTestReady = !drones.isEmpty && rules.canFire
+        } else if let room = world as? VirtualRoom, let drone = drones.values.first,
            rules.configuration.mode == .training, rules.configuration.trainingTarget == .staticTarget,
            rules.canFire {
             let local = room.cameraMatrix.inverse * SIMD4<Float>(drone.position, 1)
