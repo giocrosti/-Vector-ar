@@ -85,7 +85,13 @@ final class VirtualRoom: NSObject, WorldQueries {
         projection.contentMode = .redraw
         projection.isUserInteractionEnabled = false
         projection.isOpaque = false
+        // The instrumented ten-shot run measures scene queries, not the CPU
+        // illustration. Keep RealityKit, controls and normal screenshot tests live.
+        #if DEBUG
+        if !ProcessInfo.processInfo.arguments.contains("-StaticShotTest") { view.addSubview(projection) }
+        #else
         view.addSubview(projection)
+        #endif
         #endif
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))

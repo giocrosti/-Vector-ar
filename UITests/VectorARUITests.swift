@@ -57,18 +57,25 @@ final class VectorARUITests: XCTestCase {
         room.tap()
         let fire = app.buttons["Spara"]
         XCTAssertTrue(fire.waitForExistence(timeout: 30))
-        let status = app.descendants(matching: .any)["match.drones"]
+        let status = app.staticTexts["match.drones"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
         func read(_ count: Int) throws -> [Int] {
-            let predicate = NSPredicate(format: "value BEGINSWITH %@ AND value ENDSWITH %@", "\(count) ", " ready")
-            let ready = XCTNSPredicateExpectation(predicate: predicate, object: status)
-            guard XCTWaiter.wait(for: [ready], timeout: 15) == .completed else {
-                XCTFail("Bersaglio a 3 m non pronto dopo \(count) colpi. Stato \(String(describing: status.value))")
-                throw NSError(domain: "StaticShots", code: count)
-            }
-            let value = try XCTUnwrap(status.value as? String)
-            let fields = value.split(separator: " ").compactMap { Int($0) }
-            guard fields.count == 7 else { throw NSError(domain: "InvalidShotStatus", code: count) }
-            return fields
+            // Sample once per poll. Repeated XCUI predicates can read different
+            // snapshots during the transition from a kill to the next spawn.
+            let deadline = ProcessInfo.processInfo.systemUptime + 45
+            var value = ""
+            repeat {
+                value = status.value as? String ?? ""
+                let fields = value.split(separator: " ")
+                if fields.count == 8, fields.last == "ready", Int(fields[0]) == count {
+                    let numbers = fields.dropLast().compactMap { Int($0) }
+                    if numbers.count == 7 { return numbers }
+                }
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+            } while ProcessInfo.processInfo.systemUptime < deadline
+            throw NSError(domain: "StaticShots", code: count, userInfo: [
+                NSLocalizedDescriptionKey: "Bersaglio a 3 m non pronto dopo \(count) colpi. Stato \(value)"
+            ])
         }
         var previous = try read(0)
         var lostHealth = false

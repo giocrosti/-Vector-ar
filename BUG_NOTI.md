@@ -2,6 +2,7 @@
 
 - [Prima misura statica](https://github.com/giocrosti/-Vector-ar/actions/runs/50877618844) con Pulse a 3 m sul simulatore, 0/10 e scafo al 100%. Fallita anche la chiusura dell’app prima di testSetupAndScanner. La verifica successiva distingue i contatti trigger dalle intersezioni geometriche di recupero.
 
+- [Seconda misura statica](https://github.com/giocrosti/-Vector-ar/actions/runs/50880042522) interrotta al cambio di bersaglio con 8/8, zero contatti trigger e otto recuperi. XCTest ha superato i 15 s leggendo più volte la gerarchia anche se lo stato successivo era pronto. Il test campiona una sola lettura per tentativo e omette solo il disegno software di supporto. La scena RealityKit e la prova separata delle schermate restano attive.
 - Su simulatore GitHub la cattura della 0.12.1 tagliava il campo. La 0.12.2 cattura tutto lo schermo ma mostra il solo colore di sfondo di RealityKit dietro l’HUD anche a drone attivo. Per rendere verificabile la partita uso una proiezione software semplificata dei volumi dei modelli nel solo simulatore. Luci, materiali ed effetti GPU vanno verificati su iPhone.
 
 - La stanza virtuale verifica il ciclo di gioco senza LiDAR. Sul telefono vanno ancora verificati avvio, traiettorie dei droni, leggibilità dei colpi e comodità dei comandi in orizzontale.
