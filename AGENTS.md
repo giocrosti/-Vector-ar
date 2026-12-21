@@ -74,3 +74,5 @@ La modalità di prova usa ARView in modalità nonAR, camera prospettica e geomet
 Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orientati delle parti animate della scena RealityKit. Verificare nelle immagini posizione, orientamento, HUD e munizioni. Su iPhone restano il rendering RealityKit completo e le prove di materiali, luci, traccianti e particelle.
 
 - Fase 1. Risoluzione separata tra bersagli e superfici, raggio di tiro indipendente dal movimento, assistenza in mira e Phantom colpibile. Le tarature aggiuntive usano controlli con limiti e valori predefiniti per i profili precedenti.
+
+- Fase 2. Volo e schivate configurabili per tipo, sosta durante attacco e dopo il tiro, ingresso preferenziale davanti al giocatore e salti Phantom entro il campo visivo. La difficoltà e il numero di ondata scalano la velocità una volta sola.

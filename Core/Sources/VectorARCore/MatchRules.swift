@@ -44,7 +44,7 @@ public struct MatchDrone: Sendable, Equatable {
     public let attackDamage: Float
     public let score: Int
 
-    fileprivate init(id: Int, kind: DroneKind, isBoss: Bool, difficulty: Difficulty, wave: Int) {
+    fileprivate init(id: Int, kind: DroneKind, isBoss: Bool, difficulty: Difficulty, wave: Int, tuning: GameplayTuning) {
         let profile = kind.configuration
         let progression = 1 + Float(min(wave - 1, 25)) * 0.06
         let bossMultiplier: Float = isBoss ? 1.8 : 1
@@ -56,7 +56,13 @@ public struct MatchDrone: Sendable, Equatable {
         health = maxHealth
         shield = maxShield
         radius = profile.radius
-        speed = profile.speed * difficulty.speedMultiplier * (1 + Float(min(wave - 1, 10)) * 0.025)
+        let baseSpeed: Float = switch kind {
+        case .scout: tuning.scoutSpeed
+        case .sentinel: tuning.sentinelSpeed
+        case .titan: tuning.titanSpeed
+        case .phantom: tuning.phantomSpeed
+        }
+        speed = baseSpeed * tuning.flightMultiplier(difficulty: difficulty, wave: wave)
         attackDamage = profile.attackDamage * difficulty.attackMultiplier * progression * bossMultiplier
         score = isBoss ? profile.score * 3 : profile.score
     }
@@ -203,7 +209,7 @@ public struct MatchRules: Sendable {
             drone = pendingReplacements.removeFirst()
         } else {
             let boss = configuration.mode == .survival && wave.isMultiple(of: 5) && spawnedInWave == waveDroneCount - 1
-            drone = MatchDrone(id: nextID, kind: kind, isBoss: boss, difficulty: configuration.difficulty, wave: wave)
+            drone = MatchDrone(id: nextID, kind: kind, isBoss: boss, difficulty: configuration.difficulty, wave: wave, tuning: tuning)
             nextID += 1
             spawnedInWave += 1
         }

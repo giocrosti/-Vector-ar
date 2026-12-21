@@ -31,6 +31,14 @@ final class GameplayTuningTests: XCTestCase {
         }
     }
 
+    func testFlightSpeedProgressionAndCap() {
+        let tuning = GameplayTuning()
+        XCTAssertEqual(tuning.flightMultiplier(difficulty: .easy, wave: 1), 0.8)
+        XCTAssertEqual(tuning.flightMultiplier(difficulty: .normal, wave: 2), 1.03, accuracy: 0.001)
+        XCTAssertEqual(tuning.flightMultiplier(difficulty: .hard, wave: 1), 1.1)
+        XCTAssertEqual(tuning.flightMultiplier(difficulty: .expert, wave: 100), 1.74, accuracy: 0.001)
+    }
+
     func testJSONRoundTrip() throws {
         var tuning = GameplayTuning()
         tuning.droneSpeedMultiplier = 1.5

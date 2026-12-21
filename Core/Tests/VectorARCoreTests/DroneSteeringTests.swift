@@ -4,7 +4,15 @@ import VectorARCore
 
 final class DroneSteeringTests: XCTestCase {
     func testSpawnRingAndSlots() {
-        let points = DroneSteering.spawnCandidates(player: .zero, forward: [0,0,-1], floorHeight: -1, seed: 1)
+        var tuning = GameplayTuning()
+        tuning.spawnMinimum = 3
+        tuning.spawnMaximum = 5
+        let points = DroneSteering.spawnCandidates(player: .zero, forward: [0,0,-1], floorHeight: -1, seed: 1, tuning: tuning)
+        XCTAssertFalse(points.isEmpty)
+        XCTAssertTrue(points.allSatisfy { (2.999...5.001).contains(simd_length($0)) })
+        let first = simd_normalize(points[0])
+        XCTAssertGreaterThan(simd_dot(first, SIMD3<Float>(0, 0, -1)), 0.95)
+        XCTAssertLessThan(simd_dot(simd_normalize(points.last!), SIMD3<Float>(0, 0, -1)), 0)
         XCTAssertEqual(Set(points.map { ($0.x > 0 ? 1 : 0) + ($0.z > 0 ? 2 : 0) }).count, 4)
         var used = Set<Int>()
         for (id, kind) in DroneKind.allCases.enumerated() {
@@ -19,7 +27,7 @@ final class DroneSteeringTests: XCTestCase {
     func testSteeringLimitsAndRecovery() {
         var drone = DroneSteering(kind: .scout, id: 1, position: [0,0,-6])
         let first = drone.proposedPosition(towards: [3,0,-6], deltaTime: 1 / 60)
-        XCTAssertLessThanOrEqual(simd_length(first - drone.position), 7.51 / 3600)
+        XCTAssertLessThanOrEqual(simd_length(first - drone.position), 3.01 / 3600)
         var recovery = false
         for _ in 0..<110 {
             let plan = drone.plan(deltaTime: 1 / 60, player: .zero, floorHeight: nil,
@@ -29,5 +37,148 @@ final class DroneSteeringTests: XCTestCase {
         XCTAssertTrue(recovery)
         drone.teleport(to: .zero)
         XCTAssertEqual(drone.position, [0,0,-6])
+    }
+
+    func testConfiguredMotionLimits() {
+        var tuning = GameplayTuning()
+        tuning.scoutSpeed = 1.4
+        tuning.scoutAcceleration = 2.4
+        tuning.scoutOrbit = 3.2
+        let drone = DroneSteering(kind: .scout, id: 1, position: [0, 0, -6], tuning: tuning)
+        XCTAssertEqual(drone.maximumSpeed, 1.4)
+        XCTAssertEqual(drone.maximumAcceleration, 2.4)
+        for kind in DroneKind.allCases {
+            let drone = DroneSteering(kind: kind, id: 1, position: .zero)
+            switch kind {
+            case .scout: XCTAssertEqual(drone.maximumSpeed, 1.2)
+            case .sentinel: XCTAssertEqual(drone.maximumSpeed, 0.8)
+            case .titan: XCTAssertEqual(drone.maximumSpeed, 0.5)
+            case .phantom: XCTAssertEqual(drone.maximumSpeed, 1)
+            }
+        }
+    }
+
+    func testDodgeRequiresTwoHitsAndWaitsForConfiguredDelay() {
+        var tuning = GameplayTuning()
+        tuning.scoutDodge = 1
+        tuning.doubleHitWindow = 1.5
+        tuning.dodgeDelay = 0.2
+        tuning.dodgeMinimum = 0.4
+        tuning.dodgeMaximum = 0.4
+        var drone = DroneSteering(kind: .scout, id: 2, position: [0, 0, -8], tuning: tuning)
+        for _ in 0..<18 {
+            _ = step(&drone, aimedAt: true)
+            XCTAssertFalse(drone.isDodging)
+        }
+        _ = step(&drone, wasHit: true)
+        XCTAssertFalse(drone.isHolding)
+        XCTAssertFalse(drone.isDodging)
+        _ = step(&drone, wasHit: true)
+        XCTAssertTrue(drone.isHolding)
+        XCTAssertFalse(drone.isDodging)
+        let start = drone.position
+        for _ in 0..<3 {
+            _ = step(&drone)
+            XCTAssertEqual(drone.position, start)
+            XCTAssertFalse(drone.isDodging)
+        }
+        var dodge: DroneTacticalIntent?
+        for _ in 0..<3 {
+            let intent = step(&drone, move: false)
+            if drone.isDodging { dodge = intent; break }
+        }
+        XCTAssertNotNil(dodge)
+        if let dodge { XCTAssertEqual(simd_distance(start, dodge.goal), 0.4, accuracy: 0.001) }
+    }
+
+    func testExpiredHitPairAndZeroProbabilityNeverDodge() {
+        var tuning = GameplayTuning()
+        tuning.scoutDodge = 1
+        tuning.doubleHitWindow = 0.5
+        var drone = DroneSteering(kind: .scout, id: 5, position: [0, 0, -8], tuning: tuning)
+        _ = step(&drone, wasHit: true)
+        for _ in 0..<12 { _ = step(&drone) }
+        _ = step(&drone, wasHit: true)
+        for _ in 0..<10 {
+            _ = step(&drone)
+            XCTAssertFalse(drone.isDodging)
+        }
+        var titan = DroneSteering(kind: .titan, id: 3, position: [0, 0, -6])
+        for _ in 0..<20 {
+            _ = step(&titan, wasHit: true)
+            XCTAssertFalse(titan.isDodging)
+        }
+    }
+
+    func testDodgeCooldownDoesNotQueueAdditionalHits() {
+        var tuning = GameplayTuning()
+        tuning.scoutDodge = 1
+        tuning.dodgeCooldown = 4
+        var drone = DroneSteering(kind: .scout, id: 8, position: [0, 0, -8], tuning: tuning)
+        _ = step(&drone, wasHit: true)
+        _ = step(&drone, wasHit: true)
+        for _ in 0..<8 { _ = step(&drone) }
+        XCTAssertTrue(drone.isDodging)
+        // Continue reporting hits during the cooldown. The dodge that is already
+        // active must finish, and these hits must not schedule another one.
+        for _ in 0..<35 { _ = step(&drone, wasHit: true) }
+        XCTAssertFalse(drone.isDodging)
+        for _ in 0..<20 {
+            _ = step(&drone, wasHit: true)
+            XCTAssertFalse(drone.isDodging)
+        }
+    }
+
+    func testChargingAndPostAttackRestHoldPositionForAllKinds() {
+        for kind in DroneKind.allCases {
+            var tuning = GameplayTuning()
+            tuning.attackRest = 0.4
+            var drone = DroneSteering(kind: kind, id: 1, position: [0, 0, -8], tuning: tuning)
+            _ = step(&drone)
+            let start = drone.position
+            for _ in 0..<40 {
+                let intent = step(&drone, attacking: true)
+                XCTAssertTrue(drone.isHolding)
+                XCTAssertEqual(intent.goal, start)
+                XCTAssertEqual(drone.position, start)
+                XCTAssertFalse(intent.recovering)
+            }
+            for _ in 0..<7 {
+                _ = step(&drone)
+                XCTAssertTrue(drone.isHolding)
+                XCTAssertEqual(drone.position, start)
+            }
+            for _ in 0..<4 { _ = step(&drone) }
+            XCTAssertFalse(drone.isHolding)
+            XCTAssertNotEqual(drone.position, start)
+        }
+    }
+
+    func testArrivalHoversForSelectedDuration() {
+        var tuning = GameplayTuning()
+        tuning.hoverMinimum = 1.5
+        tuning.hoverMaximum = 1.5
+        var drone = DroneSteering(kind: .scout, id: 0, position: [3, 0.14, 0], tuning: tuning)
+        let start = drone.position
+        for _ in 0..<28 {
+            let intent = step(&drone)
+            XCTAssertTrue(drone.isHolding)
+            XCTAssertEqual(drone.position, start)
+            XCTAssertFalse(intent.recovering)
+        }
+        for _ in 0..<5 { _ = step(&drone) }
+        XCTAssertFalse(drone.isHolding)
+    }
+
+    @discardableResult
+    private func step(_ drone: inout DroneSteering, aimedAt: Bool = false, wasHit: Bool = false,
+                      attacking: Bool = false, move: Bool = true) -> DroneTacticalIntent {
+        let intent = drone.plan(deltaTime: 0.05, player: .zero, floorHeight: -1,
+            occupiedSlots: [], aimedAt: aimedAt, wasHit: wasHit, difficulty: .normal, attacking: attacking)
+        if move {
+            let proposed = drone.proposedPosition(towards: intent.goal, deltaTime: 0.05)
+            drone.commit(to: proposed, deltaTime: 0.05)
+        }
+        return intent
     }
 }

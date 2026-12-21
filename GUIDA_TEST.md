@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione del combattimento · fase 2 — Finestre di tiro
+
+Segui uno Scout per oltre un secondo senza sparare, poi colpiscilo due volte. Verifica la sosta prima dello scarto e durante ogni carica. Controlla che il Titan non schivi e che i salti di Phantom terminino sullo schermo. Ripeti in una stanza piccola vicino a mobili reali.
+
 ## Revisione del combattimento · fase 1 — Registrazione dei colpi
 
 Prova entrambe le rotazioni con bersaglio statico, poi con Scout in movimento. Confronta ADS e tiro libero a 3 e 8 m. Prova il Phantom mimetizzato e confronta un bersaglio vicino al bordo di un mobile con uno interamente dietro una parete. Verifica nella diagnostica gli esiti e la distanza dalla superficie.

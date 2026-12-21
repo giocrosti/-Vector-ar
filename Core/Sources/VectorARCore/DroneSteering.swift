@@ -21,52 +21,65 @@ public struct DroneSteering: Sendable {
     public private(set) var slot: Int?
     public private(set) var goal: SIMD3<Float>?
     public var isDodging: Bool { dodgeGoal != nil }
+    public var isHolding: Bool {
+        charging || attackRestRemaining > 0 || dodgeDelayRemaining > 0 || hoverRemaining > 0
+    }
 
     public var maximumSpeed: Float {
         switch kind {
-        case .scout: 2.5
-        case .sentinel: 1.35
-        case .titan: 0.85
-        case .phantom: 2.15
+        case .scout: tuning.scoutSpeed
+        case .sentinel: tuning.sentinelSpeed
+        case .titan: tuning.titanSpeed
+        case .phantom: tuning.phantomSpeed
         }
     }
 
     public var maximumAcceleration: Float {
         switch kind {
-        case .scout: 7.5
-        case .sentinel: 4
-        case .titan: 2.3
-        case .phantom: 6.5
+        case .scout: tuning.scoutAcceleration
+        case .sentinel: tuning.sentinelAcceleration
+        case .titan: tuning.titanAcceleration
+        case .phantom: tuning.phantomAcceleration
         }
     }
 
     private let id: Int
+    private let tuning: GameplayTuning
     private let hoverPhase: Float
     private var randomState: UInt64
     private var elapsed: Float = 0
     private var slotRemaining: Float = 0
-    private var aimedTime: Float = 0
+    private var lastHitAt: Float?
+    private var dodgePending = false
+    private var dodgeDelayRemaining: Float = 0
     private var dodgeCooldown: Float = 0
     private var dodgeGoal: SIMD3<Float>?
     private var dodgeRemaining: Float = 0
-    private var blinkCooldown: Float = 5
+    private var blinkCooldown: Float = 0
+    private var charging = false
+    private var attackRestRemaining: Float = 0
+    private var hoverRemaining: Float = 0
+    private var hoveredSlot = false
     private var stalledTime: Float = 0
     private var recoveryGoal: SIMD3<Float>?
     private var recoveryRemaining: Float = 0
 
-    public init(kind: DroneKind, id: Int, position: SIMD3<Float>) {
+    public init(kind: DroneKind, id: Int, position: SIMD3<Float>,
+                tuning: GameplayTuning = GameplayTuning()) {
         self.kind = kind
         self.id = id
         self.position = position
+        self.tuning = tuning
         randomState = UInt64(truncatingIfNeeded: id) &+ 0xD1B54A32D192ED03
         hoverPhase = Float(id % 19) * 0.719
+        blinkCooldown = interval(tuning.blinkMinimum, tuning.blinkMaximum)
     }
 
     /// Reserve a distinct sector of the player's tactical shell. The occupied
     /// set is supplied by the director and excludes this drone's current slot.
     public mutating func plan(
         deltaTime: Float, player: SIMD3<Float>, floorHeight: Float?,
-        occupiedSlots: Set<Int>, aimedAt: Bool, wasHit: Bool, difficulty: Difficulty,
+        occupiedSlots: Set<Int>, aimedAt _: Bool, wasHit: Bool, difficulty _: Difficulty,
         attacking: Bool = false
     ) -> DroneTacticalIntent {
         guard player.isFinitePoint, position.isFinitePoint,
@@ -76,12 +89,31 @@ public struct DroneSteering: Sendable {
         }
         let dt = min(0.05, deltaTime)
         elapsed += dt
-        slotRemaining -= dt
+        if charging && !attacking { attackRestRemaining = tuning.attackRest }
+        else { attackRestRemaining = max(0, attackRestRemaining - dt) }
+        charging = attacking
+        if !charging && attackRestRemaining == 0 { hoverRemaining = max(0, hoverRemaining - dt) }
+        dodgeDelayRemaining = max(0, dodgeDelayRemaining - dt)
+        if !isHolding {
+            slotRemaining -= dt
+            dodgeRemaining -= dt
+            recoveryRemaining -= dt
+        }
         dodgeCooldown = max(0, dodgeCooldown - dt)
         blinkCooldown = max(0, blinkCooldown - dt)
-        dodgeRemaining -= dt
-        recoveryRemaining -= dt
-        aimedTime = aimedAt ? aimedTime + dt : 0
+
+        if wasHit && dodgeCooldown == 0 && !dodgePending && !isDodging {
+            if let lastHitAt, elapsed - lastHitAt <= tuning.doubleHitWindow {
+                self.lastHitAt = nil
+                if randomUnit() < dodgeProbability {
+                    dodgePending = true
+                    dodgeDelayRemaining = tuning.dodgeDelay
+                    hoverRemaining = 0
+                }
+            } else {
+                lastHitAt = elapsed
+            }
+        }
 
         if let dodgeGoal, dodgeRemaining <= 0 || Self.length(dodgeGoal - position) < 0.10 {
             self.dodgeGoal = nil
@@ -90,9 +122,8 @@ public struct DroneSteering: Sendable {
             self.recoveryGoal = nil
         }
 
-        let intentionallyStill = attacking && kind == .sentinel
         if let goal, Self.length(goal - position) > 0.28,
-           Self.length(velocity) < 0.05, !intentionallyStill {
+           Self.length(velocity) < 0.05, !isHolding {
             stalledTime += dt
         } else {
             stalledTime = 0
@@ -106,8 +137,8 @@ public struct DroneSteering: Sendable {
         }
 
         let previousSlot = slot
-        if slot == nil || needsRecovery || (slotRemaining <= 0 && !isDodging)
-            || slot.map(occupiedSlots.contains) == true {
+        if slot == nil || (!isHolding && (needsRecovery || (slotRemaining <= 0 && !isDodging)
+            || slot.map(occupiedSlots.contains) == true)) {
             let current = slot ?? Self.sector(for: position - player, fallback: id)
             let direction = randomUnit() < 0.5 ? -1 : 1
             let steps = randomUnit() < 0.7 ? 1 : 2
@@ -118,37 +149,41 @@ public struct DroneSteering: Sendable {
             let available = alternatives.map { Self.wrapped(preferred + $0) }
                 .filter { !occupiedSlots.contains($0) }
             slot = available.first { $0 != previousSlot } ?? available.first ?? slot
-            slotRemaining = 2 + randomUnit() * 2
+            slotRemaining = interval(tuning.slotMinimum, tuning.slotMaximum)
+            hoveredSlot = false
         }
         let changedSlot = slot != previousSlot
         let sector = slot ?? Self.sector(for: position - player, fallback: id)
         let slotGoal = shellGoal(sector: sector, player: player, floorHeight: floorHeight)
 
         var blinkTarget: SIMD3<Float>?
-        if (wasHit || aimedTime >= 0.6) && dodgeCooldown == 0 && recoveryGoal == nil {
-            aimedTime = 0
-            dodgeCooldown = 1.3
-            if randomUnit() < dodgeProbability(difficulty) {
-                let radial = Self.horizontalDirection(position - player, fallback: sector)
-                let side = SIMD3<Float>(-radial.z, 0, radial.x) * (randomUnit() < 0.5 ? -1 : 1)
-                let distance = 0.6 + randomUnit() * 0.4
-                dodgeGoal = position + side * distance
-                dodgeRemaining = 1.15
-                if kind == .phantom && blinkCooldown <= 0 {
-                    blinkTarget = position + side * 1.45
-                    blinkCooldown = 6 + randomUnit() * 3
-                }
+        if dodgePending && !isHolding && recoveryGoal == nil {
+            dodgePending = false
+            dodgeCooldown = tuning.dodgeCooldown
+            let radial = Self.horizontalDirection(position - player, fallback: sector)
+            let side = SIMD3<Float>(-radial.z, 0, radial.x) * (randomUnit() < 0.5 ? -1 : 1)
+            let distance = interval(tuning.dodgeMinimum, tuning.dodgeMaximum)
+            dodgeGoal = position + side * distance
+            dodgeRemaining = max(1.15, distance / maximumSpeed + 2 * maximumSpeed / maximumAcceleration)
+            if kind == .phantom && blinkCooldown == 0 {
+                blinkTarget = position + side * distance
+                blinkCooldown = interval(tuning.blinkMinimum, tuning.blinkMaximum)
             }
         }
         if kind == .phantom, changedSlot, previousSlot != nil,
-           blinkCooldown <= 0, recoveryGoal == nil, !isDodging {
+           blinkCooldown == 0, recoveryGoal == nil, !isDodging, !isHolding {
             blinkTarget = slotGoal
-            blinkCooldown = 6 + randomUnit() * 3
+            blinkCooldown = interval(tuning.blinkMinimum, tuning.blinkMaximum)
         }
 
+        if !isHolding && !hoveredSlot && recoveryGoal == nil && !isDodging && !dodgePending
+            && Self.length(slotGoal - position) < 0.15 && Self.length(velocity) < 0.12 {
+            hoverRemaining = interval(tuning.hoverMinimum, tuning.hoverMaximum)
+            hoveredSlot = true
+        }
         let hover = 0.027 * sin(elapsed * 2.7 + hoverPhase)
             + 0.011 * sin(elapsed * 4.1 + hoverPhase * 0.7)
-        let target = recoveryGoal ?? dodgeGoal ?? (slotGoal + SIMD3(0, hover, 0))
+        let target = isHolding ? position : recoveryGoal ?? dodgeGoal ?? (slotGoal + SIMD3(0, hover, 0))
         goal = target
         return DroneTacticalIntent(goal: target, slotChanged: changedSlot,
                                    blinkTarget: blinkTarget, recovering: recoveryGoal != nil)
@@ -168,26 +203,16 @@ public struct DroneSteering: Sendable {
               avoidance.isFinitePoint,
               otherDrones.allSatisfy({ $0.center.isFinitePoint && $0.radius.isFinite && $0.radius > 0 })
         else { return position }
+        guard !isHolding, !attacking else { return position }
 
         let dt = min(deltaTime, 0.05)
         let speed = maximumSpeed * speedMultiplier
         let limit = maximumAcceleration * accelerationMultiplier
         let offset = target - position
         let distance = Self.length(offset)
-        let attackFactor: Float
-        if attacking && !isDodging && recoveryGoal == nil {
-            switch kind {
-            case .scout: attackFactor = 0.70
-            case .sentinel: attackFactor = 0
-            case .titan: attackFactor = 0.50
-            case .phantom: attackFactor = 0.80
-            }
-        } else {
-            attackFactor = 1
-        }
         // A linear arrival law with a physical braking cap avoids overshoot
         // while allowing steering to continue through intermediate targets.
-        let approachSpeed = min(speed * attackFactor, distance * 3.2, (2 * limit * distance).squareRoot())
+        let approachSpeed = min(speed, distance * 3.2, (2 * limit * distance).squareRoot())
         var desired = distance > 0.0001 ? offset * (approachSpeed / distance) : .zero
         desired += avoidance
 
@@ -243,10 +268,11 @@ public struct DroneSteering: Sendable {
         stalledTime = 0
     }
 
-    /// Distributed entry candidates between four and seven metres from the
-    /// player, including the sides and rear. The world validates each sphere.
+    /// Distributed entry candidates, with the most visible first. The world
+    /// validates each sphere and retains the sides and rear as alternatives.
     public static func spawnCandidates(player: SIMD3<Float>, forward: SIMD3<Float>,
-                                       floorHeight: Float?, seed: Int) -> [SIMD3<Float>] {
+                                       floorHeight: Float?, seed: Int,
+                                       tuning: GameplayTuning = GameplayTuning()) -> [SIMD3<Float>] {
         guard player.isFinitePoint, forward.isFinitePoint else { return [] }
         let direction = horizontalDirection(forward, fallback: seed)
         let bearing = atan2(direction.z, direction.x)
@@ -255,23 +281,32 @@ public struct DroneSteering: Sendable {
         for ring in 0..<3 {
             for index in 0..<slotCount {
                 let angle = bearing + Float(wrapped(start + index * 5)) * 2 * .pi / Float(slotCount)
-                let distance = 4 + Float((start + index + ring) % 3) * 1.5
+                let distance = tuning.spawnMinimum
+                    + Float((start + index + ring) % 3) / 2 * (tuning.spawnMaximum - tuning.spawnMinimum)
                 let height = Float((start + index * 2) % 3) * 0.4
                 let y = floorHeight.flatMap { $0.isFinite ? $0 : nil }.map { $0 + 0.55 + height }
                     ?? (player.y - 0.3 + height)
-                result.append(SIMD3(player.x + cos(angle) * distance, y, player.z + sin(angle) * distance))
+                let vertical = y - player.y
+                guard abs(vertical) < distance else { continue }
+                let horizontal = (distance * distance - vertical * vertical).squareRoot()
+                result.append(SIMD3(player.x + cos(angle) * horizontal, y, player.z + sin(angle) * horizontal))
             }
         }
-        return result
+        let axis = length(forward) > 0.0001 ? forward / length(forward) : direction
+        return result.sorted {
+            let a = $0 - player
+            let b = $1 - player
+            return dot(a, axis) / length(a) > dot(b, axis) / length(b)
+        }
     }
 
     private func shellGoal(sector: Int, player: SIMD3<Float>, floorHeight: Float?) -> SIMD3<Float> {
         let radius: Float
         switch kind {
-        case .scout: radius = 3.7
-        case .sentinel: radius = 4.6
-        case .titan: radius = 2.8
-        case .phantom: radius = 5.2
+        case .scout: radius = tuning.scoutOrbit
+        case .sentinel: radius = tuning.sentinelOrbit
+        case .titan: radius = tuning.titanOrbit
+        case .phantom: radius = tuning.phantomOrbit
         }
         let angle = Float(sector) * 2 * .pi / Float(Self.slotCount)
         let radial = Self.horizontalDirection(position - player, fallback: sector)
@@ -286,22 +321,17 @@ public struct DroneSteering: Sendable {
         return SIMD3(player.x + cos(waypointAngle) * radius, y, player.z + sin(waypointAngle) * radius)
     }
 
-    private func dodgeProbability(_ difficulty: Difficulty) -> Float {
-        let base: Float
+    private var dodgeProbability: Float {
         switch kind {
-        case .scout: base = 0.82
-        case .sentinel: base = 0.35
-        case .titan: base = 0.12
-        case .phantom: base = 0.90
+        case .scout: tuning.scoutDodge
+        case .sentinel: tuning.sentinelDodge
+        case .titan: tuning.titanDodge
+        case .phantom: tuning.phantomDodge
         }
-        let scale: Float
-        switch difficulty {
-        case .easy: scale = 0.65
-        case .normal: scale = 1
-        case .hard: scale = 1.15
-        case .expert: scale = 1.3
-        }
-        return min(0.98, base * scale)
+    }
+
+    private mutating func interval(_ minimum: Float, _ maximum: Float) -> Float {
+        minimum + randomUnit() * (maximum - minimum)
     }
 
     private mutating func randomUnit() -> Float {

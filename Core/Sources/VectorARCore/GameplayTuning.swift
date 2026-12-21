@@ -63,6 +63,53 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
     public var adsAssistMultiplier: Float { get { self[.adsAssistMultiplier] } set { self[.adsAssistMultiplier] = newValue } }
     public var autoAssistMultiplier: Float { get { self[.autoAssistMultiplier] } set { self[.autoAssistMultiplier] = newValue } }
     public var phantomOpacity: Float { get { self[.phantomOpacity] } set { self[.phantomOpacity] = newValue } }
+    public var scoutSpeed: Float { get { self[.scoutSpeed] } set { self[.scoutSpeed] = newValue } }
+    public var scoutAcceleration: Float { get { self[.scoutAcceleration] } set { self[.scoutAcceleration] = newValue } }
+    public var scoutDodge: Float { get { self[.scoutDodge] } set { self[.scoutDodge] = newValue } }
+    public var scoutOrbit: Float { get { self[.scoutOrbit] } set { self[.scoutOrbit] = newValue } }
+    public var sentinelSpeed: Float { get { self[.sentinelSpeed] } set { self[.sentinelSpeed] = newValue } }
+    public var sentinelAcceleration: Float { get { self[.sentinelAcceleration] } set { self[.sentinelAcceleration] = newValue } }
+    public var sentinelDodge: Float { get { self[.sentinelDodge] } set { self[.sentinelDodge] = newValue } }
+    public var sentinelOrbit: Float { get { self[.sentinelOrbit] } set { self[.sentinelOrbit] = newValue } }
+    public var titanSpeed: Float { get { self[.titanSpeed] } set { self[.titanSpeed] = newValue } }
+    public var titanAcceleration: Float { get { self[.titanAcceleration] } set { self[.titanAcceleration] = newValue } }
+    public var titanDodge: Float { get { self[.titanDodge] } set { self[.titanDodge] = newValue } }
+    public var titanOrbit: Float { get { self[.titanOrbit] } set { self[.titanOrbit] = newValue } }
+    public var phantomSpeed: Float { get { self[.phantomSpeed] } set { self[.phantomSpeed] = newValue } }
+    public var phantomAcceleration: Float { get { self[.phantomAcceleration] } set { self[.phantomAcceleration] = newValue } }
+    public var phantomDodge: Float { get { self[.phantomDodge] } set { self[.phantomDodge] = newValue } }
+    public var phantomOrbit: Float { get { self[.phantomOrbit] } set { self[.phantomOrbit] = newValue } }
+    public var doubleHitWindow: Float { get { self[.doubleHitWindow] } set { self[.doubleHitWindow] = newValue } }
+    public var dodgeDelay: Float { get { self[.dodgeDelay] } set { self[.dodgeDelay] = newValue } }
+    public var dodgeCooldown: Float { get { self[.dodgeCooldown] } set { self[.dodgeCooldown] = newValue } }
+    public var dodgeMinimum: Float { get { self[.dodgeMinimum] } set { self[.dodgeMinimum] = newValue } }
+    public var dodgeMaximum: Float { get { self[.dodgeMaximum] } set { self[.dodgeMaximum] = newValue } }
+    public var attackRest: Float { get { self[.attackRest] } set { self[.attackRest] = newValue } }
+    public var slotMinimum: Float { get { self[.slotMinimum] } set { self[.slotMinimum] = newValue } }
+    public var slotMaximum: Float { get { self[.slotMaximum] } set { self[.slotMaximum] = newValue } }
+    public var hoverMinimum: Float { get { self[.hoverMinimum] } set { self[.hoverMinimum] = newValue } }
+    public var hoverMaximum: Float { get { self[.hoverMaximum] } set { self[.hoverMaximum] = newValue } }
+    public var blinkMinimum: Float { get { self[.blinkMinimum] } set { self[.blinkMinimum] = newValue } }
+    public var blinkMaximum: Float { get { self[.blinkMaximum] } set { self[.blinkMaximum] = newValue } }
+    public var spawnMinimum: Float { get { self[.spawnMinimum] } set { self[.spawnMinimum] = newValue } }
+    public var spawnMaximum: Float { get { self[.spawnMaximum] } set { self[.spawnMaximum] = newValue } }
+    public var waveSpeedGain: Float { get { self[.waveSpeedGain] } set { self[.waveSpeedGain] = newValue } }
+    public var waveSpeedCap: Float { get { self[.waveSpeedCap] } set { self[.waveSpeedCap] = newValue } }
+    public var easySpeed: Float { get { self[.easySpeed] } set { self[.easySpeed] = newValue } }
+    public var normalSpeed: Float { get { self[.normalSpeed] } set { self[.normalSpeed] = newValue } }
+    public var hardSpeed: Float { get { self[.hardSpeed] } set { self[.hardSpeed] = newValue } }
+    public var expertSpeed: Float { get { self[.expertSpeed] } set { self[.expertSpeed] = newValue } }
+    public func flightMultiplier(difficulty: Difficulty, wave: Int) -> Float {
+        let factor: Float = switch difficulty {
+        case .easy: easySpeed
+        case .normal: normalSpeed
+        case .hard: hardSpeed
+        case .expert: expertSpeed
+        }
+        let growth = min(waveSpeedCap, Float(max(1, wave) - 1) * waveSpeedGain)
+        return factor * (1 + growth) * droneSpeedMultiplier
+    }
+
     public init() {}
 
     public func weapon(_ kind: WeaponKind) -> WeaponTuning {

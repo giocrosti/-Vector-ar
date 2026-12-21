@@ -553,7 +553,7 @@ final class PracticeSession {
         let grid = navigationGrid
         let staticTraining = rules.configuration.mode == .training && rules.configuration.trainingTarget == .staticTarget
         var candidates = DroneSteering.spawnCandidates(player: camera, forward: forward,
-            floorHeight: world.floorHeight(below: camera), seed: rules.stats.kills + drones.count)
+            floorHeight: world.floorHeight(below: camera), seed: rules.stats.kills + drones.count, tuning: settings)
         if staticTraining {
             candidates = [camera + forward * 3, camera + forward * 2, camera + forward * 1.5]
         } else {
@@ -564,7 +564,13 @@ final class PracticeSession {
             candidates.append(camera + forward * 1.5)
         }
         #if DEBUG && targetEnvironment(simulator)
-        if movingShotTest { candidates = [camera + forward * 3.5] }
+        if movingShotTest {
+            candidates = [camera + forward * 3.5]
+            // After a kill, the camera can be pointing towards an obstacle or the ceiling.
+            // Retain the same test distance while finding a free direction in the room.
+            let levelAngles: [Float] = [0, .pi / 2, .pi, -.pi / 2]
+            candidates += levelAngles.map { camera + SIMD3<Float>(sin($0), 0, -cos($0)) * 3.5 }
+        }
         #endif
         for point in candidates {
             guard drones.values.allSatisfy({ simd_distance(point, $0.position) > radius + $0.radius + 0.2 }),
@@ -577,6 +583,13 @@ final class PracticeSession {
             drone.orient(toward: camera, previous: point, deltaTime: 1)
             return
         }
+    }
+
+    private func inFieldOfView(_ point: SIMD3<Float>, view: ARView) -> Bool {
+        let matrix = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
+        let local = matrix.inverse * SIMD4<Float>(point, 1)
+        guard local.z < 0, let pixel = view.project(point) else { return false }
+        return view.bounds.contains(pixel)
     }
 
     private func simulate(_ drone: ActiveDrone, camera: SIMD3<Float>, dt: Float, world: any WorldQueries, line: Bool) {
@@ -592,9 +605,14 @@ final class PracticeSession {
         }
         guard rules.speedMultiplier > 0 else { return }
         let intent = drone.steering.plan(deltaTime: dt, player: camera, floorHeight: drone.floor,
-            occupiedSlots: occupied, aimedAt: drone.id == aimedID, wasHit: wasHit, difficulty: rules.configuration.difficulty, attacking: drone.attackDeadline != nil)
+            occupiedSlots: occupied, aimedAt: drone.id == aimedID, wasHit: wasHit, difficulty: rules.configuration.difficulty, attacking: director.isAttacking(drone.id))
         if intent.slotChanged || intent.recovering { drone.autonomy.route.removeAll() }
-        if let blink = intent.blinkTarget, let view, world.clear(camera, blink),
+        if drone.steering.isHolding {
+            drone.steering.commit(to: drone.position, deltaTime: dt)
+            drone.wasStopped = false
+            return
+        }
+        if let blink = intent.blinkTarget, let view, inFieldOfView(blink, view: view), world.clear(camera, blink),
            !world.overlaps(blink, radius: drone.radius),
            drones.values.allSatisfy({ $0 === drone || simd_distance($0.position, blink) > $0.radius + drone.radius }) {
             arrival.blink(in: view, model: drone.model, from: drone.position, to: blink)
@@ -611,10 +629,10 @@ final class PracticeSession {
             drone.avoidance = avoidance(for: drone, goal: goal, world: world)
         }
         let current = drone.position
-        let speed = settings.droneSpeedMultiplier * rules.speedMultiplier * rules.configuration.difficulty.speedMultiplier
+        let speed = settings.flightMultiplier(difficulty: rules.configuration.difficulty, wave: rules.wave) * rules.speedMultiplier
         let proposal = drone.steering.proposedPosition(towards: goal, deltaTime: dt, speedMultiplier: speed,
             accelerationMultiplier: settings.droneAccelerationMultiplier, avoidance: drone.avoidance,
-            otherDrones: obstacles(excluding: drone.id), attacking: drone.attackDeadline != nil)
+            otherDrones: obstacles(excluding: drone.id), attacking: director.isAttacking(drone.id))
         var next = proposal
         if world.blocked(from: current, to: proposal, radius: drone.radius) {
             next = current

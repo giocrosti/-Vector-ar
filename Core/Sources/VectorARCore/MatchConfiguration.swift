@@ -42,14 +42,7 @@ public enum Difficulty: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    public var speedMultiplier: Float {
-        switch self {
-        case .easy: 0.75
-        case .normal: 1
-        case .hard: 1.15
-        case .expert: 1.3
-        }
-    }
+    public var speedMultiplier: Float { GameplayTuning().flightMultiplier(difficulty: self, wave: 1) }
 
     public var attackMultiplier: Float {
         switch self {

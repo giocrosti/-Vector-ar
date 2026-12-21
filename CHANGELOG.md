@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione del combattimento · fase 2 — Finestre di tiro
+
+Volo e schivate configurabili per tipo, sosta durante attacco e dopo il tiro, ingresso preferenziale davanti al giocatore e salti Phantom entro il campo visivo. La difficoltà e il numero di ondata scalano la velocità una volta sola.
+
 ## Revisione del combattimento · fase 1 — Registrazione dei colpi
 
 Risoluzione separata tra bersagli e superfici, raggio di tiro indipendente dal movimento, assistenza in mira e Phantom colpibile. Le tarature aggiuntive usano controlli con limiti e valori predefiniti per i profili precedenti.

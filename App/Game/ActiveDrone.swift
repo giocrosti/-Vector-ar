@@ -36,7 +36,7 @@ final class ActiveDrone {
         kind = logical.kind
         radius = logical.radius
         phantomOpacity = tuning.phantomOpacity
-        steering = DroneSteering(kind: logical.kind, id: logical.id, position: position)
+        steering = DroneSteering(kind: logical.kind, id: logical.id, position: position, tuning: tuning)
         anchor = AnchorEntity(world: SIMD3<Float>.zero)
         model = DroneVisual.make(logical.kind)
         appearance = DroneAppearance(model: model)
@@ -61,7 +61,10 @@ final class ActiveDrone {
         }
         view.scene.addAnchor(anchor)
         model.setPosition(position, relativeTo: nil)
-        warning.position = [0, 0, -logical.radius * 0.72]
+        var halo = UnlitMaterial(color: .systemOrange)
+        halo.blending = .transparent(opacity: .init(floatLiteral: 0.27))
+        warning.addChild(ModelEntity(mesh: .generateSphere(radius: 0.073), materials: [halo]))
+        warning.position = [0, 0, -logical.radius]
         warning.isEnabled = false
         model.addChild(warning)
         autonomy.updateHealth(logical.health / max(1, logical.maxHealth))

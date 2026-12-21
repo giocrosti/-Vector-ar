@@ -1,5 +1,9 @@
 # Stato del progetto
 
+## Revisione del combattimento · fase 2 — Finestre di tiro
+
+Finestre di tiro. Verifica in corso in CI, prove iPhone in GUIDA_TEST.md.
+
 ## Revisione del combattimento · fase 1 — Registrazione dei colpi
 
 Registrazione dei colpi. Verifica in corso in CI, prove iPhone in GUIDA_TEST.md.
