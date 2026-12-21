@@ -2,7 +2,7 @@
 
 ## Diagnostica dei colpi · fase 0
 
-Contatori e prova statica a 3 m in verifica. Nessuna modifica a mira, IA, danni o armi. La patch incompleta sullo scudo del Titan resta separata.
+[CI fase 0](https://github.com/giocrosti/-Vector-ar/actions/runs/50882219807) superata con 100 test Core, 6 UI, 7 Python e build arm64. Nessun artefatto pubblicato. Pulse a 3 m sul simulatore da 0/10 a 10/10, due distruzioni. Tutti i colpi recuperati sulla sfera originale, nessun contatto diretto con il trigger. Verificare su iPhone con Raggi di tiro e JSON. Fase 1 non avviata.
 
 ## VECTOR AR · single player
 
