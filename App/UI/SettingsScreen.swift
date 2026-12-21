@@ -8,6 +8,7 @@ struct SettingsScreen: View {
             Section("Accessibilità") {
                 Toggle("Tocca la metà destra per sparare", isOn: $preferences.tapToFire)
                 Toggle("Comandi per mancini", isOn: $preferences.leftHanded)
+                Toggle("Indicatori danno droni", isOn: $preferences.damageIndicatorsEnabled)
                 Toggle("Riduci effetti", isOn: $preferences.reduceEffects)
                 Toggle("Feedback aptico", isOn: $preferences.hapticsEnabled)
             }

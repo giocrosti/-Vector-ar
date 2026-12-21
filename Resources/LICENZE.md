@@ -19,3 +19,5 @@ I file WAV in `Resources/Audio` sono stati sintetizzati appositamente per VECTOR
 ## Stanza virtuale
 
 Geometria, materiali e illuminazione della stanza sono originali e generati in VirtualRoom.swift. Nessuna risorsa esterna.
+
+I segnali di conferma, impatto e rottura dello scudo sono sintesi originali di SoundDesign.swift.

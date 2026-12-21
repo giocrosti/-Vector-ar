@@ -10,6 +10,7 @@ final class GameAudio {
     private var buffers: [SoundCue: AVAudioPCMBuffer] = [:]
     private var engine: AVAudioEngine?
     private var environment: AVAudioEnvironmentNode?
+    private var confirmation: AVAudioPlayerNode?
     private var ambient: AVAudioPlayerNode?
     private var tension: AVAudioPlayerNode?
     private var voices: [AVAudioPlayerNode] = []
@@ -57,6 +58,10 @@ final class GameAudio {
                 newEngine.connect(node, to: newEnvironment, format: format)
                 node.renderingAlgorithm = preferences.spatialAudioEnabled ? .auto : .equalPowerPanning
             }
+            let tick = AVAudioPlayerNode()
+            newEngine.attach(tick)
+            newEngine.connect(tick, to: newEngine.mainMixerNode, format: format)
+            confirmation = tick
             let background = AVAudioPlayerNode()
             let risingMusic = AVAudioPlayerNode()
             newEngine.attach(background)
@@ -107,6 +112,14 @@ final class GameAudio {
         if !audioWasEnabled || (engine != nil && sessionCategory != category) { start() }
         musicIntensity += (targetIntensity - musicIntensity) * 0.06
         applyMusicVolume()
+    }
+
+    func confirmHit() {
+        guard preferences.audioEnabled, engine?.isRunning == true,
+              let tick = confirmation, let buffer = buffers[.confirmed] else { return }
+        tick.volume = Float(preferences.effectsVolume)
+        tick.scheduleBuffer(buffer, at: nil, options: .interrupts)
+        if !tick.isPlaying { tick.play() }
     }
 
     func play(_ cue: SoundCue, at position: SIMD3<Float>? = nil) {
@@ -166,6 +179,7 @@ final class GameAudio {
     }
 
     func pause() {
+        confirmation?.stop()
         for voice in voices { voice.stop() }
         for index in droneAssignments.values { droneVoices[index].pause() }
         ambient?.pause()
@@ -174,6 +188,8 @@ final class GameAudio {
     }
 
     func stop() {
+        confirmation?.stop()
+        confirmation = nil
         for voice in voices { voice.stop() }
         ambient?.stop()
         tension?.stop()

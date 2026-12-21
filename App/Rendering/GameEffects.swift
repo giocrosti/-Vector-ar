@@ -65,8 +65,8 @@ final class GameEffects {
         _ = enemySparks
         _ = hitSparks
         _ = explosionSparks
-        beams = (0..<8).map { _ in BeamSlot(view: view, pulseMesh: pulseMesh) }
-        bursts = (0..<4).map { _ in BurstSlot(view: view, pulseMesh: pulseMesh, waveMesh: waveMesh) }
+        beams = (0..<16).map { _ in BeamSlot(view: view, pulseMesh: pulseMesh) }
+        bursts = (0..<16).map { _ in BurstSlot(view: view, pulseMesh: pulseMesh, waveMesh: waveMesh) }
         debris = DebrisPool(view: view)
     }
 
@@ -96,15 +96,16 @@ final class GameEffects {
     func impact(at point: SIMD3<Float>, destroyed: Bool = false, blocked: Bool = false) {
         guard let view, !bursts.isEmpty,
               point.x.isFinite, point.y.isFinite, point.z.isFinite else { return }
-        let budget = reduced ? 0 : tuning.particleLimit
-        let count = min(budget, destroyed ? 16 : 8)
+        let settings = TuningStore.shared.tuning
+        let budget = reduced ? 0 : max(Int(settings.minimumSparks.rounded()), tuning.particleLimit)
+        let count = reduced ? 0 : max(Int(settings.minimumSparks.rounded()), min(budget, destroyed ? 16 : 8))
         let slot = bursts[nextBurst]
         nextBurst = (nextBurst + 1) % bursts.count
         slot.show(at: point, camera: view.cameraTransform.translation, count: count, destroyed: destroyed,
                   template: destroyed ? explosionSparks : blocked ? enemySparks : hitSparks,
-                  wave: budget > 0)
-        if destroyed && budget >= 4 {
-            debris?.scatter(at: point, count: min(8, max(4, budget / 2)))
+                  wave: budget > 0, flashDuration: Double(settings.flashDuration))
+        if destroyed && !reduced && tuning.particleLimit >= 4 {
+            debris?.scatter(at: point, count: min(8, max(4, tuning.particleLimit / 2)))
         }
     }
 
@@ -222,7 +223,9 @@ private final class BurstSlot {
     private var generation = 0
 
     init(view: ARView, pulseMesh: MeshResource, waveMesh: MeshResource) {
-        flash = ModelEntity(mesh: pulseMesh, materials: [UnlitMaterial(color: .white)])
+        var glow = UnlitMaterial(color: .white)
+        glow.blending = .transparent(opacity: .init(floatLiteral: 0.65))
+        flash = ModelEntity(mesh: pulseMesh, materials: [glow])
         var waveMaterial = UnlitMaterial(color: UIColor(red: 1, green: 0.62, blue: 0.22, alpha: 1))
         waveMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.45))
         wave = ModelEntity(mesh: waveMesh, materials: [waveMaterial])
@@ -235,7 +238,7 @@ private final class BurstSlot {
     }
 
     func show(at point: SIMD3<Float>, camera: SIMD3<Float>, count: Int, destroyed: Bool,
-              template: ParticleEmitterComponent, wave showWave: Bool) {
+              template: ParticleEmitterComponent, wave showWave: Bool, flashDuration: Double) {
         hide()
         let current = generation
         root.position = point
@@ -245,7 +248,7 @@ private final class BurstSlot {
         let radius: Float = destroyed ? 0.16 : 0.065
         flash.scale = SIMD3(repeating: radius)
         flash.move(to: Transform(scale: SIMD3(repeating: 0.001)), relativeTo: root,
-                   duration: destroyed ? 0.16 : 0.10, timingFunction: .easeOut)
+                   duration: destroyed ? 0.16 : flashDuration, timingFunction: .easeOut)
         wave.isEnabled = destroyed && showWave
         if wave.isEnabled {
             let facing = camera - point
@@ -257,7 +260,7 @@ private final class BurstSlot {
                       relativeTo: root, duration: 0.35, timingFunction: .easeOut)
         }
         Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(160))
+            try? await Task.sleep(for: .seconds(destroyed ? 0.16 : flashDuration))
             guard let self, self.generation == current else { return }
             self.flash.isEnabled = false
             self.wave.components.set(OpacityComponent(opacity: 0.35))

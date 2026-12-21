@@ -2,6 +2,7 @@ import Foundation
 
 public enum SoundCue: String, CaseIterable, Sendable {
     case pulse, flux, nova, arc, hit, blocked, destroyed, enemy, bonus, reload, ambient, charging, whistle, shield, heartbeat
+    case confirmed, shieldImpact, shieldBreak
     case droneScout, droneSentinel, droneTitan, dronePhantom, musicTension
 
     public static func weapon(_ kind: WeaponKind) -> SoundCue {
@@ -42,6 +43,9 @@ public enum SoundDesign {
         case .flux: profile = (0.095, 740, 330, 0.22, 4.5, 0.48)
         case .nova: profile = (0.42, 350, 65, 0.28, 4, 0.72)
         case .arc: profile = (0.24, 380, 110, 0.52, 4, 0.52)
+        case .confirmed: profile = (0.064, 2200, 1550, 0.06, 3, 0.46)
+        case .shieldImpact: profile = (0.22, 620, 1220, 0.12, 3, 0.69)
+        case .shieldBreak: profile = (0.34, 1780, 110, 0.56, 3, 0.85)
         case .hit: profile = (0.13, 1350, 850, 0.09, 3.5, 0.52)
         case .blocked: profile = (0.12, 340, 90, 0.42, 4, 0.45)
         case .destroyed: profile = (0.48, 180, 42, 0.66, 4, 0.68)

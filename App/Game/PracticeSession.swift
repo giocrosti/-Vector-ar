@@ -50,6 +50,9 @@ struct PracticeSnapshot: Equatable {
     var onTarget = false
     var hitMarker = false
     var killMarker = false
+    var shieldMarker = false
+    var blockedMarker = false
+    var damageIndicators: [DroneDamageIndicator] = []
     var incomingShots = 0
     var attackWarning = false
     var weaponMode = "Tiro singolo"
@@ -95,6 +98,7 @@ final class PracticeSession {
     private var impactTime = -Double.infinity
     private var impactStrength = 0.0
     var aiming = false
+    private let presentation = CombatPresentation()
     private var markerUntil = 0.0
     private let preferences = GamePreferences.shared
     private let onChange: @MainActor (PracticeSnapshot) -> Void
@@ -210,6 +214,7 @@ final class PracticeSession {
         subscription = nil
         world = nil
         removeProjectiles()
+        presentation.clear()
         removeDrones(requeue: false)
         pickup?.remove()
         pickup = nil
@@ -343,14 +348,10 @@ final class PracticeSession {
         let shot = resolver.resolve(origin: origin, forward: forward, weapon: weapon, damage: rules.weaponDamage,
             aiming: aiming, phase: Float.random(in: 0...2 * .pi), sample: Float.random(in: 0...1))
         let impacts = shot.impacts
-        var shieldContacts: [Int: SIMD3<Float>] = [:]
         for ray in shot.rays {
             let end = ray.endpoint
             let hit = ray.contact.distance != nil
             metrics.record("registration.\(ray.contact.registration)")
-            if let id = ray.contact.targetID, let logical = rules.drone(id: id), logical.shield > 0 {
-                shieldContacts[id] = end
-            }
             effects.beam(origin: start, direction: end - start, distance: simd_distance(start, end), weapon: weapon)
             if hit { effects.impact(at: end, blocked: ray.contact.targetID == nil) }
             noteDebugShot(DebugShotData(start: start, end: end, result: ray.result, hasImpact: hit))
@@ -364,24 +365,39 @@ final class PracticeSession {
             removeProjectiles()
             director.reset()
         }
-        metrics.recordShot(resolution, number: rules.stats.shots, probe: shot.probe, before: before, after: rules.drones)
+        let outcome = metrics.recordShot(resolution, number: rules.stats.shots, probe: shot.probe, before: before, after: rules.drones)
         state.shotCounts = metrics.counters
         state.lastBlockGap = metrics.blockedShots.last?.gapMeters
+        state.shieldMarker = outcome == .shield
+        state.blockedMarker = outcome == .blocked
+        state.killMarker = resolution == .destroyed
+        markerUntil = outcome == .miss || outcome == .hidden ? simulationTime : simulationTime + Double(settings.markerDuration)
         if resolution == .hit || resolution == .destroyed {
-            markerUntil = simulationTime + 0.16
-            state.killMarker = resolution == .destroyed
+            audio.confirmHit()
+            haptics.play(state.killMarker ? .destroyed : .hit)
             for id in Set(impacts.map(\.targetID)) {
-                guard let drone = drones[id] else { continue }
-                if let logical = rules.drone(id: id) {
-                    if let contact = shieldContacts[id] { drone.appearance.shieldHit(at: contact) }
-                    drone.flashHit()
-                    drone.autonomy.updateHealth(logical.health / max(1, logical.maxHealth), wasHit: true)
-                    feedback(.hit, at: drone.position)
+                guard let drone = drones[id], let prior = before.first(where: { $0.id == id }) else { continue }
+                let logical = rules.drone(id: id)
+                let damage = DamageFeedback(before: prior, after: logical, tuning: settings)
+                let ray = shot.rays.first { $0.contact.targetID == id }
+                let point = ray?.endpoint ?? drone.position
+                presentation.record(id: id, feedback: damage, time: simulationTime, point: drone.position)
+                drone.flashHit(at: point, laser: weapon == .pulse || weapon == .nova, shield: damage.shieldDamage > 0,
+                               brokeShield: damage.brokeShield, reduced: effects.reduced, hullDamaged: damage.hullDamage > 0)
+                if damage.hullDamage > 0 { audio.play(.hit, at: point) }
+                if damage.shieldDamage > 0 { audio.play(damage.brokeShield ? .shieldBreak : .shieldImpact, at: point) }
+                if logical != nil {
+                    drone.autonomy.updateHealth(damage.hull + damage.shield, wasHit: true)
+                    if rules.speedMultiplier > 0 {
+                        drone.steering.queueHit(direction: ray?.direction ?? forward, distance: settings.pushDistance,
+                                               duration: settings.tiltDuration)
+                    }
                 } else {
-                    effects.impact(at: drone.position, destroyed: true)
-                    feedback(.destroyed, at: drone.position)
-                    removeDrone(id, requeue: false)
-                    nextSpawnTime = simulationTime + 0.3
+                    audio.removeDrone(id: id)
+                    drones[id] = nil
+                    state.indicators.removeAll { $0.id == id }
+                    presentation.retire(drone, now: simulationTime)
+                    nextSpawnTime = simulationTime + Double(settings.fallDuration)
                 }
             }
         }
@@ -434,6 +450,7 @@ final class PracticeSession {
             let to = previous + (camera - previous) * (Float(index + 1) / Float(steps))
             stepIndex += 1
             simulationTime += SimulationClock.step
+            presentation.advance(now: simulationTime, dt: dt, world: world, tuning: settings, effects: effects, audio: audio)
             rules.update(deltaTime: dt)
             if rules.isFinished { finishMatch(); return }
             if rules.configuration.weapon == .flux && fireHeld && rules.canFire { submitShot() }
@@ -607,6 +624,13 @@ final class PracticeSession {
         let intent = drone.steering.plan(deltaTime: dt, player: camera, floorHeight: drone.floor,
             occupiedSlots: occupied, aimedAt: drone.id == aimedID, wasHit: wasHit, difficulty: rules.configuration.difficulty, attacking: director.isAttacking(drone.id))
         if intent.slotChanged || intent.recovering { drone.autonomy.route.removeAll() }
+        if let pushed = drone.steering.hitStep(deltaTime: dt) {
+            if !world.blocked(from: drone.position, to: pushed, radius: drone.radius),
+               drones.values.allSatisfy({ $0 === drone || simd_distance($0.position, pushed) > $0.radius + drone.radius }) {
+                drone.steering.commit(to: pushed, deltaTime: dt)
+            }
+            return
+        }
         if drone.steering.isHolding {
             drone.steering.commit(to: drone.position, deltaTime: dt)
             drone.wasStopped = false
@@ -783,6 +807,7 @@ final class PracticeSession {
         subscription = nil
         world = nil
         removeProjectiles()
+        presentation.clear()
         removeDrones(requeue: false)
         effects.clear()
         debugRenderer?.clearGame()
@@ -858,6 +883,10 @@ final class PracticeSession {
         let stats = rules.stats
         state.damageIntensity = impactStrength * max(0, 1 - (simulationTime - impactTime) / 0.55)
         state.hitMarker = simulationTime < markerUntil
+        if let view, let world {
+            state.damageIndicators = presentation.indicators(now: simulationTime, view: view, world: world,
+                drones: drones, rules: rules, aimed: aimedID, tuning: settings)
+        } else { state.damageIndicators = [] }
         state.boundaryWarning = warned
         state.finished = rules.isFinished
         state.hasTarget = !drones.isEmpty

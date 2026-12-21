@@ -30,6 +30,8 @@ struct ScannerScreen: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .ignoresSafeArea().allowsHitTesting(false)
                 }
+                DroneDamageOverlay(indicators: controller.practice.damageIndicators)
+                    .ignoresSafeArea().allowsHitTesting(false)
                 PracticeHUD(controller: controller) {
                     if !controller.practice.paused && !controller.practice.finished { controller.setPracticePaused(true) }
                     showDiagnostics = true
@@ -168,6 +170,12 @@ private struct ReticleView: View {
                 Circle().trim(from: 0, to: match.chargeProgress.clamped(to: 0...1))
                     .stroke(cyan, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90)).frame(width: 46, height: 46)
+            }
+            if match.hitMarker && (match.shieldMarker || match.blockedMarker) && !match.killMarker {
+                Image(systemName: match.blockedMarker ? "xmark.shield.fill" : "shield.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(match.blockedMarker ? .orange : .cyan)
+                    .offset(y: -31)
             }
             if match.hitMarker {
                 ForEach(0..<4) { i in

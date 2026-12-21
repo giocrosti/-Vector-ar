@@ -1,5 +1,9 @@
 # Stato del progetto
 
+## Revisione del combattimento · fase 3 — Danni visibili
+
+Danni visibili. Verifica in corso in CI, prove iPhone in GUIDA_TEST.md.
+
 ## Revisione del combattimento · fase 2 — Finestre di tiro
 
 Finestre di tiro. Verifica in corso in CI, prove iPhone in GUIDA_TEST.md.

@@ -76,3 +76,5 @@ Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orien
 - Fase 1. Risoluzione separata tra bersagli e superfici, raggio di tiro indipendente dal movimento, assistenza in mira e Phantom colpibile. Le tarature aggiuntive usano controlli con limiti e valori predefiniti per i profili precedenti.
 
 - Fase 2. Volo e schivate configurabili per tipo, sosta durante attacco e dopo il tiro, ingresso preferenziale davanti al giocatore e salti Phantom entro il campo visivo. La difficoltà e il numero di ondata scalano la velocità una volta sola.
+
+- Fase 3. La vita visiva comprende scudo e scafo. Numeri e barre derivano dalle differenze effettive prima e dopo il tiro. Il contraccolpo passa dalla verifica geometrica e la caduta conserva il modello senza bersaglio attivo.

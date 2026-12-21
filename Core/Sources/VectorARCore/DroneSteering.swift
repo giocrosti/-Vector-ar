@@ -47,6 +47,22 @@ public struct DroneSteering: Sendable {
     private let tuning: GameplayTuning
     private let hoverPhase: Float
     private var randomState: UInt64
+    private var pushVelocity = SIMD3<Float>.zero
+    private var pushRemaining: Float = 0
+
+    public mutating func queueHit(direction: SIMD3<Float>, distance: Float, duration: Float) {
+        guard duration.isFinite, duration > 0 else { return }
+        pushVelocity = (hitProposal(direction: direction, distance: distance) - position) / duration
+        pushRemaining = duration
+    }
+
+    public mutating func hitStep(deltaTime: Float) -> SIMD3<Float>? {
+        guard pushRemaining > 0, deltaTime > 0 else { return nil }
+        let step = min(pushRemaining, deltaTime)
+        pushRemaining -= step
+        return position + pushVelocity * step
+    }
+
     private var elapsed: Float = 0
     private var slotRemaining: Float = 0
     private var lastHitAt: Float?

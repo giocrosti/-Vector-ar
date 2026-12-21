@@ -172,7 +172,6 @@ enum DroneVisual {
             for (index, point) in [SIMD3<Float>(-0.205, 0.002, -0.105), [0.205, 0.002, -0.105], [-0.205, 0.002, 0.105], [0.205, 0.002, 0.105]].enumerated() {
                 thruster(at: point, radius: 0.047, height: 0.043, index: index)
             }
-            addShield(to: root)
 
         case .phantom:
             ellipsoid([0.14, 0.075, 0.245], at: .zero, armor)
@@ -186,7 +185,9 @@ enum DroneVisual {
             }
             barrel(at: [0, -0.018, -0.099], radius: 0.011, length: 0.052)
         }
+        if kind.configuration.shield > 0 { addShield(to: root, radius: kind.configuration.radius * 1.06) }
         addSmoke(to: root)
+        addDamageSparks(to: root)
         return root
     }
 
@@ -225,20 +226,30 @@ enum DroneVisual {
         root.addChild(smoke)
     }
 
-    private static func addShield(to root: Entity) {
+    private static func addDamageSparks(to root: Entity) {
+        let sparks = Entity()
+        sparks.name = "damageSparks"
+        sparks.position = [0.045, 0.045, 0.04]
+        var emitter = ParticleVisuals.sparks(color: .systemOrange, size: 0.008, speed: 0.55, lifetime: 0.28)
+        emitter.mainEmitter.birthRate = 9
+        sparks.components.set(emitter)
+        root.addChild(sparks)
+    }
+
+    private static func addShield(to root: Entity, radius: Float) {
         let shield = Entity()
         shield.name = "shield"
         let blue = UIColor(red: 0.24, green: 0.72, blue: 1, alpha: 1)
         var glass = UnlitMaterial(color: blue)
         glass.blending = .transparent(opacity: .init(floatLiteral: 0.12))
-        shield.addChild(ModelEntity(mesh: .generateSphere(radius: 0.342), materials: [glass]))
+        shield.addChild(ModelEntity(mesh: .generateSphere(radius: radius), materials: [glass]))
         var line = UnlitMaterial(color: blue)
         line.blending = .transparent(opacity: .init(floatLiteral: 0.56))
-        let segmentMesh = MeshResource.generateBox(size: [0.103, 0.009, 0.008], cornerRadius: 0.002)
+        let segmentMesh = MeshResource.generateBox(size: [radius * 0.30, 0.009, 0.008], cornerRadius: 0.002)
         for index in 0..<18 {
             let angle = Float(index) * 2 * .pi / 18
             let segment = ModelEntity(mesh: segmentMesh, materials: [line])
-            segment.position = [sin(angle) * 0.340, 0, cos(angle) * 0.340]
+            segment.position = [sin(angle) * radius, 0, cos(angle) * radius]
             segment.orientation = simd_quatf(angle: angle, axis: [0, 1, 0])
             shield.addChild(segment)
         }
@@ -247,11 +258,13 @@ enum DroneVisual {
         let ripple = Entity()
         ripple.name = "shieldRipple"
         let bright = UnlitMaterial(color: UIColor(red: 0.76, green: 0.98, blue: 1, alpha: 1))
-        let arc = MeshResource.generateBox(size: [0.034, 0.009, 0.006], cornerRadius: 0.002)
-        for index in 0..<16 {
-            let angle = Float(index) * 2 * .pi / 16
+        let ringRadius = radius * 0.28
+        let arc = MeshResource.generateBox(size: [ringRadius, 0.009, 0.006], cornerRadius: 0.002)
+        for index in 0..<6 {
+            let angle = (Float(index) + 0.5) * 2 * .pi / 6
             let segment = ModelEntity(mesh: arc, materials: [bright])
-            segment.position = [cos(angle) * 0.09, sin(angle) * 0.09, 0]
+            let apothem = ringRadius * cos(.pi / 6)
+            segment.position = [cos(angle) * apothem, sin(angle) * apothem, 0]
             segment.orientation = simd_quatf(angle: angle + .pi / 2, axis: [0, 0, 1])
             ripple.addChild(segment)
         }

@@ -13,11 +13,14 @@ final class ActiveDrone {
     let model: Entity
     let hitbox = Entity()
     private let phantomOpacity: Float
+    private let tuning: GameplayTuning
     static let targetGroup = CollisionGroup(rawValue: 1 << 20)
     private let hitFlash: ModelEntity
     let appearance: DroneAppearance
     private let shadow = Entity()
     private var flashRemaining: Float = 0
+    private var tiltRemaining: Float = 0
+    private var tiltDirection: Float = 1
     var steering: DroneSteering
     var position: SIMD3<Float> { steering.position }
     var avoidance = SIMD3<Float>.zero
@@ -36,11 +39,14 @@ final class ActiveDrone {
         kind = logical.kind
         radius = logical.radius
         phantomOpacity = tuning.phantomOpacity
+        self.tuning = tuning
         steering = DroneSteering(kind: logical.kind, id: logical.id, position: position, tuning: tuning)
         anchor = AnchorEntity(world: SIMD3<Float>.zero)
         model = DroneVisual.make(logical.kind)
-        appearance = DroneAppearance(model: model)
-        hitFlash = ModelEntity(mesh: .generateSphere(radius: radius * 0.88), materials: [UnlitMaterial(color: .white)])
+        appearance = DroneAppearance(model: model, radius: radius, tuning: tuning)
+        var flashMaterial = UnlitMaterial(color: .white)
+        flashMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.55))
+        hitFlash = ModelEntity(mesh: .generateSphere(radius: radius * 0.34), materials: [flashMaterial])
         model.name = "target-\(logical.id)"
         hitbox.name = "hitbox-\(logical.id)"
         hitbox.components.set(CollisionComponent(shapes: [.generateSphere(radius: radius * tuning.hitboxScale)],
@@ -70,9 +76,32 @@ final class ActiveDrone {
         autonomy.updateHealth(logical.health / max(1, logical.maxHealth))
     }
 
-    func flashHit() {
-        flashRemaining = 0.06
+    func flashHit(at worldPoint: SIMD3<Float>, laser: Bool, shield: Bool, brokeShield: Bool,
+                  reduced: Bool, hullDamaged: Bool = false) {
+        let local = model.convert(position: worldPoint, from: nil)
+        if shield || brokeShield {
+            appearance.shieldHit(at: worldPoint, broken: brokeShield, reduced: reduced)
+            let axis = simd_length_squared(local) > 0.000001 ? simd_normalize(local) : SIMD3<Float>(0, 0, -1)
+            hitFlash.position = hullDamaged ? appearance.hullHit(at: worldPoint, laser: laser) : axis * (radius * 1.07)
+        } else {
+            hitFlash.position = appearance.hullHit(at: worldPoint, laser: laser)
+        }
+        flashRemaining = tuning.flashDuration
+        tiltRemaining = reduced ? 0 : tuning.tiltDuration
+        tiltDirection = local.x >= 0 ? -1 : 1
+        hitFlash.components.set(OpacityComponent(opacity: 1))
         hitFlash.isEnabled = true
+        if !reduced {
+            let flare = ParticleVisuals.sparks(color: .white, size: radius * 0.42, speed: 0,
+                                               lifetime: Double(tuning.flashDuration))
+            ParticleVisuals.burst(flare, count: 1, on: hitFlash)
+        } else {
+            hitFlash.components.remove(ParticleEmitterComponent.self)
+        }
+    }
+
+    func flashHit() {
+        flashHit(at: model.position(relativeTo: nil), laser: false, shield: false, brokeShield: false, reduced: false)
     }
 
     func remove() { anchor.removeFromParent() }
@@ -89,13 +118,23 @@ final class ActiveDrone {
         warning.isEnabled = false
     }
 
-    func renderFrame(deltaTime: Float, camera: SIMD3<Float>, elapsed: Float, now: Double, detailed: Bool, reduced: Bool) {
+    func advanceDamageVisuals(deltaTime: Float, reduced: Bool) {
         if flashRemaining > 0 {
-            flashRemaining -= deltaTime
-            if flashRemaining <= 0 { hitFlash.isEnabled = false }
+            flashRemaining = max(0, flashRemaining - deltaTime)
+            hitFlash.components.set(OpacityComponent(opacity: flashRemaining / tuning.flashDuration))
+            if flashRemaining <= 0 {
+                hitFlash.isEnabled = false
+                hitFlash.components.remove(ParticleEmitterComponent.self)
+            }
         }
+        tiltRemaining = max(0, tiltRemaining - deltaTime)
+        appearance.advanceDamageVisuals(deltaTime: deltaTime, reduced: reduced)
+    }
+
+    func renderFrame(deltaTime: Float, camera: SIMD3<Float>, elapsed: Float, now: Double, detailed: Bool, reduced: Bool) {
+        advanceDamageVisuals(deltaTime: deltaTime, reduced: reduced)
         let previous = position - steering.velocity * deltaTime
-        orient(toward: camera, previous: previous, deltaTime: deltaTime)
+        orient(toward: camera, previous: previous, deltaTime: deltaTime, elapsed: elapsed, reduced: reduced)
         appearance.update(elapsed: elapsed, deltaTime: deltaTime, distance: simd_distance(camera, position),
                           health: autonomy.health, detailed: detailed, reduced: reduced)
         if kind == .phantom && camouflaged {
@@ -121,9 +160,9 @@ final class ActiveDrone {
         model.components.set(OpacityComponent(opacity: camouflaged ? phantomOpacity : 1))
     }
 
-    func orient(toward camera: SIMD3<Float>, previous: SIMD3<Float>, deltaTime: Float) {
-        let recoil = flashRemaining > 0 ? Float(0.04) * flashRemaining / 0.06 : 0
-        model.setPosition(position + SIMD3(0, recoil, 0), relativeTo: nil)
+    func orient(toward camera: SIMD3<Float>, previous: SIMD3<Float>, deltaTime: Float,
+                elapsed: Float = 0, reduced: Bool = false) {
+        model.setPosition(position, relativeTo: nil)
         let velocity = (position - previous) / max(1.0 / 240, deltaTime)
         let horizontalTravel = SIMD3<Float>(velocity.x, 0, velocity.z)
         let cameraFacing = SIMD3<Float>(camera.x - position.x, 0, camera.z - position.z)
@@ -133,8 +172,12 @@ final class ActiveDrone {
         let axis = simd_normalize(facing)
         let yaw = atan2(-axis.x, -axis.z)
         let sideways = SIMD3<Float>(-axis.z, 0, axis.x)
-        let roll = max(-0.38, min(0.38, -simd_dot(steering.acceleration, sideways) * 0.065))
-        let pitch = max(-0.26, min(0.26, -simd_dot(horizontalTravel, axis) * 0.22 + velocity.y * 0.10))
+        let tilt = tiltRemaining / tuning.tiltDuration
+        let impactRoll = tiltDirection * 0.24 * tilt * cos((1 - tilt) * 3 * .pi)
+        let unstableRoll: Float = appearance.isRotorDetached && !reduced ? sin(elapsed * 12) * 0.13 : 0
+        let unstablePitch: Float = appearance.isRotorDetached && !reduced ? cos(elapsed * 9) * 0.08 : 0
+        let roll = max(-0.38, min(0.38, -simd_dot(steering.acceleration, sideways) * 0.065 + impactRoll + unstableRoll))
+        let pitch = max(-0.26, min(0.26, -simd_dot(horizontalTravel, axis) * 0.22 + velocity.y * 0.10 + unstablePitch))
         let desired = simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)) *
             simd_quatf(angle: pitch, axis: SIMD3(1, 0, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1))
         model.orientation = simd_slerp(model.orientation, desired, 1 - exp(-deltaTime * 6))

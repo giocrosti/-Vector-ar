@@ -110,6 +110,20 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
         return factor * (1 + growth) * droneSpeedMultiplier
     }
 
+    public var barDuration: Float { get { self[.barDuration] } set { self[.barDuration] = newValue } }
+    public var trailDelay: Float { get { self[.trailDelay] } set { self[.trailDelay] = newValue } }
+    public var damageDuration: Float { get { self[.damageDuration] } set { self[.damageDuration] = newValue } }
+    public var flashDuration: Float { get { self[.flashDuration] } set { self[.flashDuration] = newValue } }
+    public var markerDuration: Float { get { self[.markerDuration] } set { self[.markerDuration] = newValue } }
+    public var pushDistance: Float { get { self[.pushDistance] } set { self[.pushDistance] = newValue } }
+    public var tiltDuration: Float { get { self[.tiltDuration] } set { self[.tiltDuration] = newValue } }
+    public var fallDuration: Float { get { self[.fallDuration] } set { self[.fallDuration] = newValue } }
+    public var scorchDuration: Float { get { self[.scorchDuration] } set { self[.scorchDuration] = newValue } }
+    public var damageMarkSize: Float { get { self[.damageMarkSize] } set { self[.damageMarkSize] = newValue } }
+    public var sparkHealth: Float { get { self[.sparkHealth] } set { self[.sparkHealth] = newValue } }
+    public var smokeHealth: Float { get { self[.smokeHealth] } set { self[.smokeHealth] = newValue } }
+    public var criticalHealth: Float { get { self[.criticalHealth] } set { self[.criticalHealth] = newValue } }
+    public var minimumSparks: Float { get { self[.minimumSparks] } set { self[.minimumSparks] = newValue } }
     public init() {}
 
     public func weapon(_ kind: WeaponKind) -> WeaponTuning {

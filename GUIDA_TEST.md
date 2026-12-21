@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Revisione del combattimento · fase 3 — Danni visibili
+
+Controlla barra e scia ritardata, numero blu sullo scudo, segno di rottura e X rossa. Ripeti in profilo minimo e Riduci effetti. Disattiva solo i numeri e verifica che le barre restino. Confronta spinta, caduta, rotore, suoni e vibrazione su tutti i tipi di drone.
+
 ## Revisione del combattimento · fase 2 — Finestre di tiro
 
 Segui uno Scout per oltre un secondo senza sparare, poi colpiscilo due volte. Verifica la sosta prima dello scarto e durante ogni carica. Controlla che il Titan non schivi e che i salti di Phantom terminino sullo schermo. Ripeti in una stanza piccola vicino a mobili reali.

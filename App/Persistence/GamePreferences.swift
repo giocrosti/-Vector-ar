@@ -9,6 +9,7 @@ final class GamePreferences: ObservableObject {
 
     @Published var tapToFire: Bool { didSet { save(tapToFire, "tapToFire") } }
     @Published var leftHanded: Bool { didSet { save(leftHanded, "leftHanded") } }
+    @Published var damageIndicatorsEnabled: Bool { didSet { save(damageIndicatorsEnabled, "damageIndicatorsEnabled") } }
     @Published var reduceEffects: Bool { didSet { save(reduceEffects, "reduceEffects") } }
     @Published var hapticsEnabled: Bool { didSet { save(hapticsEnabled, "hapticsEnabled") } }
     @Published var audioEnabled: Bool { didSet { save(audioEnabled, "audioEnabled") } }
@@ -26,6 +27,7 @@ final class GamePreferences: ObservableObject {
         self.defaults = defaults
         tapToFire = defaults.bool(forKey: "VectorAR.tapToFire")
         leftHanded = defaults.object(forKey: "VectorAR.leftHanded") as? Bool ?? false
+        damageIndicatorsEnabled = defaults.object(forKey: "VectorAR.damageIndicatorsEnabled") as? Bool ?? true
         reduceEffects = defaults.object(forKey: "VectorAR.reduceEffects") as? Bool ?? false
         hapticsEnabled = defaults.object(forKey: "VectorAR.hapticsEnabled") as? Bool ?? true
         audioEnabled = defaults.object(forKey: "VectorAR.audioEnabled") as? Bool ?? true

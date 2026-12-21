@@ -57,9 +57,9 @@ final class GameHaptics {
         case .arc:
             [transient(0.78, 0.85, at: 0), transient(0.52, 0.75, at: 0.025), transient(0.35, 0.5, at: 0.05)]
         case .hit:
-            [transient(0.68, 0.74, at: 0), transient(0.24, 0.9, at: 0.032)]
+            [transient(0.36, 0.74, at: 0)]
         case .destroyed:
-            [transient(0.95, 0.45, at: 0), continuous(0.6, 0.16, at: 0.025, duration: 0.16),
+            [transient(0.95, 0.45, at: 0),
              transient(0.7, 0.38, at: 0.14)]
         case .enemy:
             [transient(1, 0.14, at: 0), transient(0.9, 0.23, at: 0.085)]
@@ -92,7 +92,8 @@ final class GameHaptics {
     private func fallback(_ cue: SoundCue) {
         switch cue {
         case .enemy, .destroyed, .nova: heavy.impactOccurred()
-        case .arc, .pulse, .hit: medium.impactOccurred()
+        case .hit: light.impactOccurred()
+        case .arc, .pulse: medium.impactOccurred()
         default: light.impactOccurred()
         }
     }

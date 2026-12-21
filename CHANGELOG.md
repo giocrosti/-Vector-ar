@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisione del combattimento · fase 3 — Danni visibili
+
+La vita visiva comprende scudo e scafo. Numeri e barre derivano dalle differenze effettive prima e dopo il tiro. Il contraccolpo passa dalla verifica geometrica e la caduta conserva il modello senza bersaglio attivo.
+
 ## Revisione del combattimento · fase 2 — Finestre di tiro
 
 Volo e schivate configurabili per tipo, sosta durante attacco e dopo il tiro, ingresso preferenziale davanti al giocatore e salti Phantom entro il campo visivo. La difficoltà e il numero di ondata scalano la velocità una volta sola.
