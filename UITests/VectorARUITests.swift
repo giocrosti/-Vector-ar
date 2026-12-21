@@ -15,6 +15,8 @@ final class VectorARUITests: XCTestCase {
         XCTAssertTrue(status.label.contains("LiDAR"))
         XCTAssertFalse(app.buttons["Avvia partita"].exists)
         XCTAssertFalse(app.staticTexts["scanner.instruction"].exists)
+        app.buttons["Esci"].tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 10))
         #endif
     }
 
@@ -65,7 +67,7 @@ final class VectorARUITests: XCTestCase {
             }
             let value = try XCTUnwrap(status.value as? String)
             let fields = value.split(separator: " ").compactMap { Int($0) }
-            guard fields.count == 4 else { throw NSError(domain: "InvalidShotStatus", code: count) }
+            guard fields.count == 7 else { throw NSError(domain: "InvalidShotStatus", code: count) }
             return fields
         }
         var previous = try read(0)
@@ -74,7 +76,7 @@ final class VectorARUITests: XCTestCase {
             fire.tap()
             let current = try read(count)
             if previous[3] == current[3] && current[2] < previous[2] { lostHealth = true }
-            print("STATIC_SHOT shots=\(current[0]) hits=\(current[1]) hull=\(current[2]) kills=\(current[3])")
+            print("STATIC_SHOT shots=\(current[0]) hits=\(current[1]) hull=\(current[2]) kills=\(current[3]) trigger=\(current[4]) sphere=\(current[5]) surface=\(current[6])")
             previous = current
         }
         XCTAssertEqual(previous[0], 10)

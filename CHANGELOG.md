@@ -2,7 +2,7 @@
 
 ## Diagnostica dei colpi · fase 0
 
-Cinque esiti per sparo, distanza tra superficie e bersaglio nei blocchi, overlay e JSON. Aggiunta una prova UI con dieci tocchi su bersaglio statico a 3 m. Nessuna modifica al bilanciamento.
+Cinque esiti per sparo, distanza tra superficie e bersaglio nei blocchi, overlay e JSON. Aggiunta una prova UI con dieci tocchi su bersaglio statico a 3 m. Recupero dei trigger mancanti sulla sfera originale davanti alla prima superficie, condiviso col mirino. Nessuna modifica al bilanciamento.
 
 ## 0.12.3 · Grafica sul simulatore
 

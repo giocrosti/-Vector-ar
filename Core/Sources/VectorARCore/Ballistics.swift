@@ -2,6 +2,12 @@ import Foundation
 import simd
 
 public enum Ballistics {
+    /// Recover an omitted trigger only if its actual sphere precedes the first solid.
+    public static func precedesSurface(entry: Float, surface: Float?) -> Bool {
+        guard entry.isFinite, entry > 0 else { return false }
+        return surface.map { entry < $0 } ?? true
+    }
+
     public static func assistAngle(to offset: SIMD3<Float>, forward: SIMD3<Float>,
                                    degrees: Float, aiming: Bool) -> Float? {
         let distance = simd_length(offset)

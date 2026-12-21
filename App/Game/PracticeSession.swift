@@ -233,7 +233,7 @@ final class PracticeSession {
     func pauseForUnsafeTracking() {
         guard state.active, !state.paused, !rules.isFinished else { return }
         metrics.record("pause.tracking")
-        suspend(message: "Tracking o confini non sicuri. Fermati e riprendi quando l’ambiente è stabile.")
+        suspend(message: "Tracking o confini non sicuri. Fermati e riprendi quando lâ€™ambiente Ã¨ stabile.")
     }
 
     private func suspend(message: String) {
@@ -319,6 +319,36 @@ final class PracticeSession {
         return direction
     }
 
+    /// The simulator can omit trigger colliders. Use the same sphere and ray for
+    /// reticle and shot, never extending the ray through the first surface.
+    private func contact(in view: ARView, origin: SIMD3<Float>, direction: SIMD3<Float>,
+                         range: Float, probe: inout GameplayMetrics.ShotProbe,
+                         diagnose: Bool) -> (target: ActiveDrone?, distance: Float?) {
+        let hit = view.scene.raycast(origin: origin, direction: direction, length: range,
+            query: .nearest, mask: [.sceneUnderstanding, ActiveDrone.targetGroup], relativeTo: nil).first
+        if let hit, let drone = drones.values.first(where: { $0.visible && $0.model === hit.entity }) {
+            if diagnose { metrics.record("registration.trigger") }
+            return (drone, hit.distance)
+        }
+        var best: ActiveDrone?
+        var distance = hit?.distance
+        for drone in drones.values {
+            guard let entry = ArenaCollision.raySphere(origin: origin, direction: direction,
+                center: drone.model.position(relativeTo: nil), radius: drone.radius, maxDistance: range) else { continue }
+            probe.observe(entry: entry, visible: drone.visible, surface: hit?.distance)
+            if drone.visible && Ballistics.precedesSurface(entry: entry, surface: distance) {
+                best = drone
+                distance = entry
+            }
+        }
+        if diagnose {
+            if best != nil { metrics.record("registration.sphere") }
+            else if hit != nil { metrics.record("registration.surface") }
+            else { metrics.record("registration.empty") }
+        }
+        return (best, distance)
+    }
+
     private func submitShot() {
         guard !blockedInput, state.active, !state.paused, !rules.isFinished, let world, let view else { return }
         let transform = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
@@ -351,21 +381,13 @@ final class PracticeSession {
         var probe = GameplayMetrics.ShotProbe()
         var blocked = false
         for direction in rays {
-            let hit = view.scene.raycast(origin: origin, direction: direction, length: config.range,
-                query: .nearest, mask: [.sceneUnderstanding, ActiveDrone.targetGroup], relativeTo: nil).first
-            let distance = hit?.distance ?? config.range
+            let contact = self.contact(in: view, origin: origin, direction: direction, range: config.range,
+                                  probe: &probe, diagnose: true)
+            let target = contact.target
+            let hit = contact.distance
+            let distance = hit ?? config.range
             let end = origin + direction * distance
-            let target = hit.flatMap { contact in drones.values.first { $0.visible && $0.model === contact.entity } }
             let result: ShotResult = target != nil ? .hit : hit != nil ? .blocked : .miss
-            if target == nil {
-                for drone in drones.values {
-                    let center = drone.model.position(relativeTo: nil)
-                    if let entry = ArenaCollision.raySphere(origin: origin, direction: direction, center: center,
-                                                           radius: drone.radius, maxDistance: config.range) {
-                        probe.observe(entry: entry, visible: drone.visible, surface: hit?.distance)
-                    }
-                }
-            }
             if let target {
                 if let logical = rules.drone(id: target.id), logical.shield > 0 {
                     shieldContacts[target.id] = end
@@ -506,9 +528,10 @@ final class PracticeSession {
             drone.renderFrame(deltaTime: dt * Float(steps), camera: camera, elapsed: rules.stats.elapsed,
                 now: simulationTime, detailed: detail && simd_distance(camera, drone.position) < 5.5, reduced: effects.reduced)
         }
-        let contact = view.scene.raycast(origin: camera, direction: forward, length: rules.configuration.weapon.configuration.range,
-            query: .nearest, mask: [.sceneUnderstanding, ActiveDrone.targetGroup], relativeTo: nil).first
-        aimedID = contact.flatMap { hit in drones.values.first { $0.model === hit.entity }?.id }
+        var reticleProbe = GameplayMetrics.ShotProbe()
+        aimedID = contact(in: view, origin: camera, direction: forward,
+                          range: rules.configuration.weapon.configuration.range,
+                          probe: &reticleProbe, diagnose: false).target?.id
         let onTarget = aimedID != nil
         if simulationTime - lastHUD >= 0.05 || state.onTarget != onTarget {
             state.onTarget = onTarget

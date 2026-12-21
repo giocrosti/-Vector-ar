@@ -3,6 +3,19 @@ import simd
 import VectorARCore
 
 final class BallisticsTests: XCTestCase {
+    func testMissingTriggerUsesRealRadiusAndNeverCrossesSurface() throws {
+        let entry = try XCTUnwrap(ArenaCollision.raySphere(origin: .zero, direction: [0, 0, -1],
+            center: [0, 0, -3], radius: 0.2, maxDistance: 30))
+        XCTAssertEqual(entry, 2.8, accuracy: 0.0001)
+        XCTAssertTrue(Ballistics.precedesSurface(entry: entry, surface: nil))
+        XCTAssertTrue(Ballistics.precedesSurface(entry: entry, surface: 3))
+        XCTAssertFalse(Ballistics.precedesSurface(entry: entry, surface: 2.79))
+        XCTAssertFalse(Ballistics.precedesSurface(entry: entry, surface: entry))
+        XCTAssertFalse(Ballistics.precedesSurface(entry: .nan, surface: nil))
+        XCTAssertNil(ArenaCollision.raySphere(origin: .zero, direction: [0, 0, -1],
+            center: [0.21, 0, -3], radius: 0.2, maxDistance: 30))
+    }
+
     let forward = SIMD3<Float>(0, 0, -1)
 
     func testAssistNarrowsWithDistanceAndAim() {

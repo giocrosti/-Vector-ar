@@ -56,7 +56,10 @@ struct PracticeHUD: View {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
             let ready = match.staticTestReady ? "ready" : "waiting"
-            return "\(match.shots) \(match.hits) \(match.droneEnergy) \(match.kills) \(ready)"
+            let trigger = match.shotCounts["registration.trigger"] ?? 0
+            let sphere = match.shotCounts["registration.sphere"] ?? 0
+            let surface = match.shotCounts["registration.surface"] ?? 0
+            return "\(match.shots) \(match.hits) \(match.droneEnergy) \(match.kills) \(trigger) \(sphere) \(surface) \(ready)"
         }
         #endif
         return "\(match.activeDrones)"

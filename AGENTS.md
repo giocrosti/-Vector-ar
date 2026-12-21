@@ -33,6 +33,7 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 ## Decisioni architetturali
 
 - La diagnostica conta una volta ogni sparo accettato. Priorità a danno allo scafo, assorbimento totale, bersaglio invisibile, superficie e mancato. La stima geometrica usa solo la posa del modello per misurare il distacco, senza decidere i danni. Il JSON conserva le ultime 1024 osservazioni di blocco senza coordinate.
+- Se il raycast di RealityKit omette il trigger, mirino e colpo verificano la stessa sfera alla posa renderizzata. La prima superficie prevale anche a parità di distanza. Nessuna espansione del raggio e nessuna modifica alle collisioni di movimento.
 - In CI eseguire i test senza pubblicare artefatti. Abilitare publish_artifacts solo su autorizzazione esplicita.
 
 - App iOS nativa SwiftUI, deployment target iOS 18, Swift 6, iPhone come famiglia prioritaria.

@@ -4,6 +4,7 @@
 
 - Su iPhone abilita Raggi di tiro nella diagnostica. In Allenamento scegli Statici e Pulse. Mantieni il telefono fermo, attendi il nuovo drone dopo ogni distruzione e conta dieci colpi. Confronta Scafo + Scudo con il totale a segno. Scudo indica assorbimento completo.
 - Ripeti con una superficie interposta e poi in campo libero. Esporta il JSON dalla diagnostica. In game.metrics verifica i cinque counters e blockedShots. Il campo shot numera lo sparo, gapMeters misura lo spazio fra superficie e prima intersezione con il drone visibile. Se manca un bersaglio dietro la superficie, il campo è assente e il distacco è n/d.
+- In game.metrics.counters confronta registration.trigger e registration.sphere. Il primo conta i raggi che trovano direttamente il modello, il secondo i recuperi sulla stessa sfera prima di una superficie. registration.surface ed empty distinguono gli altri raggi. Arc genera più raggi per sparo.
 - In Sopravvivenza controlla un passaggio del Phantom durante il mimetismo. Invisibile conta solo raggi sulla sua sagoma prima di un ostacolo, senza danni ad altri bersagli. Con quattro droni e Flux annota p50/p95 di simulazione, durata, profilo e temperatura per il confronto futuro.
 - Per le fasi successive verifica insieme flash, scintille, barra e suono entro un frame, permanenza nel campo visivo, distinzione fra scudo, scafo e parete, compensazione del rinculo abbassando il telefono e differenza tra ricarica tattica e a vuoto.
 
