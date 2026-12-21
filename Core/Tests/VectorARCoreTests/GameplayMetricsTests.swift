@@ -2,6 +2,52 @@ import XCTest
 @testable import VectorARCore
 
 final class GameplayMetricsTests: XCTestCase {
+    func testNearestBlockGapAndHiddenPrecedence() throws {
+        var metrics = GameplayMetrics()
+        var probe = GameplayMetrics.ShotProbe()
+        probe.observe(entry: 1, visible: true, surface: 2)
+        probe.observe(entry: 2.2, visible: false, surface: 2)
+        probe.observe(entry: .nan, visible: true, surface: 2)
+        XCTAssertNil(probe.gap)
+        XCTAssertFalse(probe.hidden)
+        probe.observe(entry: 3, visible: true, surface: 2)
+        probe.observe(entry: 2.125, visible: true, surface: 2)
+        XCTAssertEqual(metrics.recordShot(.blocked, number: 1, probe: probe, before: [], after: []), .blocked)
+        XCTAssertEqual(metrics.blockedShots.first?.gapMeters, 0.125)
+        probe.observe(entry: 1, visible: false, surface: 2)
+        XCTAssertEqual(metrics.recordShot(.blocked, number: 2, probe: probe, before: [], after: []), .hidden)
+        XCTAssertEqual(metrics.recordShot(.miss, number: 3, probe: .init(), before: [], after: []), .miss)
+        metrics.recordShot(.blocked, number: 4, probe: .init(), before: [], after: [])
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(metrics))
+        let data = try XCTUnwrap(json as? [String: Any])
+        let blocks = try XCTUnwrap(data["blockedShots"] as? [[String: Any]])
+        XCTAssertEqual(blocks.count, 2)
+        XCTAssertEqual(blocks.first?["gapMeters"] as? Double, 0.125)
+        XCTAssertEqual(blocks.last?["shot"] as? Int, 4)
+        XCTAssertNil(blocks.last?["gapMeters"])
+        XCTAssertEqual((data["counters"] as? [String: Int])?["shot.blocked.surface"], 2)
+        XCTAssertEqual(metrics.counters.values.reduce(0, +), 4)
+    }
+
+    func testShieldOnlyHullAndKillCountOncePerShot() throws {
+        var match = MatchRules(configuration: MatchConfiguration(mode: .timeAttack, weapon: .arc))
+        _ = try XCTUnwrap(match.spawnDrone())
+        let sentinel = try XCTUnwrap(match.spawnDrone())
+        var metrics = GameplayMetrics()
+        for (index, expected) in [GameplayMetrics.Outcome.shield, .hit, .hit].enumerated() {
+            let before = match.drones
+            match.update(deltaTime: 1)
+            XCTAssertTrue(match.fire())
+            let impact = ShotImpact(targetID: sentinel.id, damage: index == 2 ? 150 : 7, distance: 2)
+            let result = try XCTUnwrap(match.resolveShot(.hit, impacts: [impact, impact]))
+            XCTAssertEqual(metrics.recordShot(result, number: index + 1, probe: .init(),
+                                               before: before, after: match.drones), expected)
+        }
+        XCTAssertEqual(metrics.counters["shot.shield"], 1)
+        XCTAssertEqual(metrics.counters["shot.hit"], 2)
+        XCTAssertEqual(metrics.counters.values.reduce(0, +), match.stats.shots)
+    }
+
     func testCountsAndPercentiles() {
         var metrics = GameplayMetrics()
         metrics.record("blocked")

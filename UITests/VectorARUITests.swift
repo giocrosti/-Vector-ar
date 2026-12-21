@@ -39,6 +39,50 @@ final class VectorARUITests: XCTestCase {
     }
 
     @MainActor
+    func testTenStaticShotsAtThreeMetres() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append("-StaticShotTest")
+        app.launch()
+        let setup = app.buttons["home.setup"]
+        XCTAssertTrue(setup.waitForExistence(timeout: 20))
+        if !setup.isHittable { app.swipeUp() }
+        setup.tap()
+        let room = app.buttons["setup.virtual"]
+        XCUIDevice.shared.orientation = .landscapeRight
+        defer { XCUIDevice.shared.orientation = .portrait }
+        if !room.isHittable { app.swipeUp() }
+        XCTAssertTrue(room.waitForExistence(timeout: 8))
+        room.tap()
+        let fire = app.buttons["Spara"]
+        XCTAssertTrue(fire.waitForExistence(timeout: 30))
+        let status = app.descendants(matching: .any)["match.drones"]
+        func read(_ count: Int) throws -> [Int] {
+            let predicate = NSPredicate(format: "value BEGINSWITH %@ AND value ENDSWITH %@", "\(count) ", " ready")
+            let ready = XCTNSPredicateExpectation(predicate: predicate, object: status)
+            guard XCTWaiter.wait(for: [ready], timeout: 15) == .completed else {
+                XCTFail("Bersaglio a 3 m non pronto dopo \(count) colpi. Stato \(String(describing: status.value))")
+                throw NSError(domain: "StaticShots", code: count)
+            }
+            let value = try XCTUnwrap(status.value as? String)
+            let fields = value.split(separator: " ").compactMap { Int($0) }
+            guard fields.count == 4 else { throw NSError(domain: "InvalidShotStatus", code: count) }
+            return fields
+        }
+        var previous = try read(0)
+        var lostHealth = false
+        for count in 1...10 {
+            fire.tap()
+            let current = try read(count)
+            if previous[3] == current[3] && current[2] < previous[2] { lostHealth = true }
+            print("STATIC_SHOT shots=\(current[0]) hits=\(current[1]) hull=\(current[2]) kills=\(current[3])")
+            previous = current
+        }
+        XCTAssertEqual(previous[0], 10)
+        XCTAssertGreaterThanOrEqual(previous[1], 9)
+        XCTAssertTrue(lostHealth, "Lo scafo deve perdere vita prima della distruzione")
+    }
+
+    @MainActor
     func testVirtualRoom() throws {
         let app = XCUIApplication()
         app.launch()

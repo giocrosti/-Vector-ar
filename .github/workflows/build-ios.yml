@@ -7,6 +7,10 @@ on:
         description: Verifica facoltativa della navigazione UI su iPhone simulato
         type: boolean
         default: false
+      publish_artifacts:
+        description: Crea IPA e pubblica gli artefatti della compilazione
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +46,7 @@ jobs:
         run: bash Scripts/build_unsigned.sh
 
       - name: Crea IPA unsigned
+        if: inputs.publish_artifacts
         run: |
           python3 Scripts/package_ipa.py \
             --app Build/DerivedData/Build/Products/Release-iphoneos/VectorAR.app \
@@ -49,6 +54,7 @@ jobs:
           shasum -a 256 Build/Artifacts/VectorAR-unsigned.ipa
 
       - name: Carica IPA unsigned
+        if: inputs.publish_artifacts
         uses: actions/upload-artifact@v4
         with:
           name: VectorAR-unsigned
@@ -58,7 +64,7 @@ jobs:
           compression-level: 0
 
       - name: Carica schermate della stanza virtuale
-        if: inputs.run_ui_tests
+        if: inputs.publish_artifacts && inputs.run_ui_tests
         uses: actions/upload-artifact@v4
         with:
           name: VectorAR-screenshots
@@ -67,7 +73,7 @@ jobs:
           retention-days: 7
 
       - name: Carica log e risultati di compilazione
-        if: always()
+        if: always() && inputs.publish_artifacts
         uses: actions/upload-artifact@v4
         with:
           name: VectorAR-build-logs

@@ -2,7 +2,14 @@ import SwiftUI
 import VectorARCore
 
 struct SinglePlayerSetup: View {
-    @State private var config = MatchConfiguration(weapon: GamePreferences.shared.selectedWeapon)
+    @State private var config: MatchConfiguration = {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
+            return MatchConfiguration(mode: .training, weapon: .pulse, trainingTarget: .staticTarget)
+        }
+        #endif
+        return MatchConfiguration(weapon: GamePreferences.shared.selectedWeapon)
+    }()
     var body: some View {
         Form {
             Section("Partita") {

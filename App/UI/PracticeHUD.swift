@@ -52,6 +52,16 @@ struct PracticeHUD: View {
         .onDisappear { stopFiring(); aiming = false; controller.aiming = false }
     }
 
+    private var droneStatus: String {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
+            let ready = match.staticTestReady ? "ready" : "waiting"
+            return "\(match.shots) \(match.hits) \(match.droneEnergy) \(match.kills) \(ready)"
+        }
+        #endif
+        return "\(match.activeDrones)"
+    }
+
     private var header: some View {
         ZStack(alignment: .top) {
             HStack(alignment: .top, spacing: 8) {
@@ -69,7 +79,7 @@ struct PracticeHUD: View {
             }
             scoreboard
                 .accessibilityIdentifier("match.drones")
-                .accessibilityValue("\(match.activeDrones)")
+                .accessibilityValue(droneStatus)
                 .allowsHitTesting(false)
         }
     }

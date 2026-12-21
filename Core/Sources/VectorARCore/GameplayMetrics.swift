@@ -7,7 +7,60 @@ public struct GameplayMetrics: Encodable, Sendable {
         public let p95: Double?
     }
 
-    public private(set) var counters: [String: Int] = [:]
+    public enum Outcome: String, CaseIterable, Sendable {
+        case hit = "shot.hit"
+        case shield = "shot.shield"
+        case blocked = "shot.blocked.surface"
+        case miss = "shot.miss"
+        case hidden = "shot.notVisible"
+    }
+
+    /// Passive observations only. Never change which entity receives damage.
+    public struct ShotProbe: Sendable {
+        public private(set) var hidden = false
+        public private(set) var gap: Float?
+
+        public init() {}
+
+        public mutating func observe(entry: Float, visible: Bool, surface: Float?) {
+            guard entry.isFinite, entry >= 0 else { return }
+            if !visible, entry <= (surface ?? .infinity) { hidden = true }
+            guard visible, let surface, surface.isFinite, surface >= 0, entry >= surface else { return }
+            gap = min(gap ?? .infinity, entry - surface)
+        }
+    }
+
+    public struct Block: Encodable, Sendable {
+        public let shot: Int
+        public let gapMeters: Float?
+    }
+
+    public private(set) var counters = Dictionary(uniqueKeysWithValues: Outcome.allCases.map { ($0.rawValue, 0) })
+    public private(set) var blockedShots: [Block] = []
+
+    /// Count a trigger once, even for multiple pellets or blast targets.
+    @discardableResult
+    public mutating func recordShot(_ resolution: ShotResolution, number: Int, probe: ShotProbe,
+                                    before: [MatchDrone], after: [MatchDrone]) -> Outcome {
+        let outcome: Outcome
+        switch resolution {
+        case .destroyed: outcome = .hit
+        case .hit:
+            let hullDamage = before.contains { old in
+                after.contains { $0.id == old.id && $0.health < old.health }
+            }
+            outcome = hullDamage ? .hit : .shield
+        case .miss, .blocked:
+            if probe.hidden { outcome = .hidden }
+            else if resolution == .blocked {
+                outcome = .blocked
+                if blockedShots.count == Self.sampleLimit { blockedShots.removeFirst() }
+                blockedShots.append(Block(shot: number, gapMeters: probe.gap))
+            } else { outcome = .miss }
+        }
+        record(outcome.rawValue)
+        return outcome
+    }
     private var simulationSamples: [Double] = []
     private var renderingSamples: [Double] = []
     private static let sampleLimit = 1024
@@ -44,10 +97,11 @@ public struct GameplayMetrics: Encodable, Sendable {
         return Timing(p50: percentile(0.50), p95: percentile(0.95))
     }
 
-    private enum CodingKeys: String, CodingKey { case counters, simulation, rendering }
+    private enum CodingKeys: String, CodingKey { case counters, simulation, rendering, blockedShots }
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(counters, forKey: .counters)
+        try container.encode(blockedShots, forKey: .blockedShots)
         try container.encode(simulation, forKey: .simulation)
         try container.encode(rendering, forKey: .rendering)
     }

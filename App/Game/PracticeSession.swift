@@ -63,6 +63,11 @@ struct PracticeSnapshot: Equatable {
     var charging = false
     var chargeProgress = 0.0
     var message = "Avvia una partita dopo la scansione."
+    #if DEBUG && targetEnvironment(simulator)
+    var staticTestReady = false
+    #endif
+    var shotCounts: [String: Int] = [:]
+    var lastBlockGap: Float?
     var debugDrones: [String] = []
     var debugClearances: [String] = []
 }
@@ -343,6 +348,7 @@ final class PracticeSession {
             phase: Float.random(in: 0...2 * .pi), sample: Float.random(in: 0...1))
         var impacts: [ShotImpact] = []
         var shieldContacts: [Int: SIMD3<Float>] = [:]
+        var probe = GameplayMetrics.ShotProbe()
         var blocked = false
         for direction in rays {
             let hit = view.scene.raycast(origin: origin, direction: direction, length: config.range,
@@ -351,6 +357,15 @@ final class PracticeSession {
             let end = origin + direction * distance
             let target = hit.flatMap { contact in drones.values.first { $0.visible && $0.model === contact.entity } }
             let result: ShotResult = target != nil ? .hit : hit != nil ? .blocked : .miss
+            if target == nil {
+                for drone in drones.values {
+                    let center = drone.model.position(relativeTo: nil)
+                    if let entry = ArenaCollision.raySphere(origin: origin, direction: direction, center: center,
+                                                           radius: drone.radius, maxDistance: config.range) {
+                        probe.observe(entry: entry, visible: drone.visible, surface: hit?.distance)
+                    }
+                }
+            }
             if let target {
                 if let logical = rules.drone(id: target.id), logical.shield > 0 {
                     shieldContacts[target.id] = end
@@ -371,6 +386,7 @@ final class PracticeSession {
             noteDebugShot(DebugShotData(start: start, end: end, result: result, hasImpact: hit != nil))
         }
         let result: ShotResult = impacts.isEmpty ? (blocked ? .blocked : .miss) : .hit
+        let before = rules.drones
         let oldWave = rules.wave
         guard let resolution = rules.resolveShot(result, impacts: impacts) else { return }
         if rules.wave != oldWave {
@@ -379,7 +395,9 @@ final class PracticeSession {
             removeProjectiles()
             director.reset()
         }
-        if resolution == .blocked { metrics.record("shot.blocked.surface") }
+        metrics.recordShot(resolution, number: rules.stats.shots, probe: probe, before: before, after: rules.drones)
+        state.shotCounts = metrics.counters
+        state.lastBlockGap = metrics.blockedShots.last?.gapMeters
         if resolution == .hit || resolution == .destroyed {
             markerUntil = simulationTime + 0.16
             state.killMarker = resolution == .destroyed
@@ -843,6 +861,15 @@ final class PracticeSession {
         state.finished = rules.isFinished
         state.hasTarget = !drones.isEmpty
         state.activeDrones = drones.count
+        #if DEBUG && targetEnvironment(simulator)
+        state.staticTestReady = false
+        if let room = world as? VirtualRoom, let drone = drones.values.first,
+           rules.configuration.mode == .training, rules.configuration.trainingTarget == .staticTarget,
+           rules.canFire {
+            let local = room.cameraMatrix.inverse * SIMD4<Float>(drone.position, 1)
+            state.staticTestReady = abs(local.z + 3) < 0.001 && abs(local.x) < 0.001 && abs(local.y) < 0.001
+        }
+        #endif
         if !preferences.debugOptions.aiStates { state.debugDrones = [] }
         if !preferences.debugOptions.obstacleDistance { state.debugClearances = [] }
         state.score = stats.score

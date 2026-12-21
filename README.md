@@ -13,7 +13,7 @@ La versione comprende Allenamento, Sopravvivenza, Time Attack, quattro droni e b
 ## Ottenere l'IPA da Windows
 
 1. Apri la scheda [Actions](https://github.com/giocrosti/-Vector-ar/actions) del repository.
-2. Seleziona **Compila VECTOR AR unsigned**, poi **Run workflow** sul ramo `main`. Abilita `run_ui_tests` per includere i test sul simulatore.
+2. Seleziona **Compila VECTOR AR unsigned**, poi **Run workflow** sul ramo `main`. Abilita `run_ui_tests` per includere i test sul simulatore. Per creare e caricare IPA, log e schermate occorre abilitare anche `publish_artifacts` previa autorizzazione.
 3. Attendi che il workflow termini con successo. Apri l'esecuzione e scarica l'artifact **VectorAR-unsigned**.
 4. Estrai `VectorAR-unsigned.ipa` dall'archivio scaricato. Per firmarlo e installarlo segui la [guida AltStore](GUIDA_ALTSTORE.md).
 
