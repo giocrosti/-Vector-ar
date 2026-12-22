@@ -2,6 +2,21 @@ import XCTest
 @testable import VectorARCore
 
 final class GameplayMetricsTests: XCTestCase {
+    func testFrameGroupsAndSpawnSpike() throws {
+        var profile = FrameProfile()
+        var costs = FrameProfile.Costs()
+        for i in 1...100 {
+            costs.spawned = i == 100
+            profile.record(costs, interval: Double(i), count: 4, thermal: "fair", wave: 3, fps: 60)
+        }
+        profile.record(costs, interval: 1, count: 3, thermal: "nominal", wave: 2, fps: 60)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: [String: [String: Any]]]
+        XCTAssertEqual(json?.count, 2)
+        let group = json?["wave3plus.drones4.fair.fps60"]
+        XCTAssertEqual(group?["interval"]?["p95"] as? Int, 95)
+        XCTAssertEqual(group?["spawnInterval"]?["over50ms"] as? Int, 1)
+    }
+
     func testEntryAndPopulationJSON() throws {
         var metrics = GameplayMetrics()
         metrics.population(active: 3, hidden: 1, limit: 3, thermal: "fair")

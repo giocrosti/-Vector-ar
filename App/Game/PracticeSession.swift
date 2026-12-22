@@ -110,6 +110,9 @@ final class PracticeSession {
     private let onChange: @MainActor (PracticeSnapshot) -> Void
     private var state = PracticeSnapshot()
     private var metrics = GameplayMetrics()
+    private var frameCosts = FrameProfile.Costs()
+    private var previousFrame: (start: Double, count: Int, thermal: String, wave: Int, fps: Int)?
+    private var nowMS: Double { ProcessInfo.processInfo.systemUptime * 1000 }
     private var settings = GameplayTuning()
     private var rules = MatchRules(configuration: MatchConfiguration())
     private weak var view: ARView?
@@ -184,6 +187,7 @@ final class PracticeSession {
         audio.start()
         settings = TuningStore.shared.tuning
         metrics = GameplayMetrics()
+        previousFrame = nil
         rules = MatchRules(configuration: configuration, tuning: settings)
         rules.automaticReload = preferences.automaticReload
         rules.equipSpare(configuration.weapon.primary ? preferences.secondary : preferences.primary)
@@ -268,6 +272,7 @@ final class PracticeSession {
     }
 
     private func suspend(message: String) {
+        previousFrame = nil
         epoch += 1
         cancelInput()
         previousPlayerPosition = nil
@@ -467,6 +472,7 @@ final class PracticeSession {
         else { tracking = false }
         let steps = clock.advance(seconds: seconds, tracking: tracking)
         guard tracking else {
+            previousFrame = nil
             if !blockedInput { cancelInput(); blockedInput = true }
             if clock.lostTime > 2 {
                 metrics.record("pause.tracking")
@@ -476,6 +482,18 @@ final class PracticeSession {
             previousCapsule = nil
             cameraVelocity = .zero
             return
+        }
+        if let prior = previousFrame {
+            metrics.frames.record(frameCosts, interval: (started - prior.start) * 1000, count: prior.count,
+                                  thermal: prior.thermal, wave: prior.wave, fps: prior.fps)
+        }
+        frameCosts = .init()
+        let thermalName = String(describing: DevicePerformance.thermal)
+        let budget = tuning
+        defer {
+            if !state.paused && !rules.isFinished {
+                previousFrame = (started, drones.count, thermalName, rules.wave, budget.preferredFPS)
+            }
         }
         let transform = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
         let c = transform.columns.3
@@ -515,12 +533,21 @@ final class PracticeSession {
                 if !fireHeld && rules.burstRemaining == 0 { haptics.stopAutomatic() }
             }
             if accessibilityCharge && rules.canFire { accessibilityCharge = false; submitShot() }
-            if index == 0 { spawn(seconds: seconds, camera: camera, forward: forward, view: view, world: world) }
+            if index == 0 {
+                let t = nowMS
+                spawn(seconds: seconds, camera: camera, forward: forward, view: view, world: world)
+                frameCosts.spawn += nowMS - t
+            }
             cameraVelocity += ((to - from) / dt - cameraVelocity) * 0.16
             var inputs: [EnemyAttackInput] = []
             for drone in drones.values {
+                let movementStart = nowMS
                 simulate(drone, camera: camera, dt: dt, world: world, line: drone.hasSight)
-                drone.updateCover(camera: camera, world: world)
+                frameCosts.movement += nowMS - movementStart
+                let perceptionStart = nowMS
+                let maskTime = drone.updateCover(camera: camera, world: world)
+                frameCosts.mask += maskTime
+                defer { frameCosts.perception += max(0, nowMS - perceptionStart - maskTime) }
                 if index == 0, drone.recovery.update(seconds: seconds, occluded: !drone.visible,
                     attacking: director.isAttacking(drone.id),
                     camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id)) {
@@ -546,7 +573,7 @@ final class PracticeSession {
             if rules.isFinished { return }
         }
         metrics.population(active: drones.count, hidden: drones.values.filter { !$0.visible }.count,
-                           limit: tuning.maxActiveDrones, thermal: String(describing: DevicePerformance.thermal))
+                           limit: budget.maxActiveDrones, thermal: thermalName)
         previousPlayerPosition = camera
         let rendered = ProcessInfo.processInfo.systemUptime
         metrics.recordSimulation(milliseconds: (rendered - started) * 1000, fourDronesFiring: measuringBurst)
@@ -564,6 +591,7 @@ final class PracticeSession {
         #if DEBUG && targetEnvironment(simulator)
         aimMovingTest()
         #endif
+        let hudStart = nowMS
         let reticleMatrix = (world as? VirtualRoom)?.cameraMatrix ?? transform
         let reticleAxis = reticleMatrix.columns.2
         let reticleRay = world is VirtualRoom ? nil : view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
@@ -597,6 +625,7 @@ final class PracticeSession {
             if let worker { refreshGameDebug(now: simulationTime, worker: worker, epoch: epoch) }
             publish()
         }
+        frameCosts.hud += nowMS - hudStart
         metrics.recordRendering(milliseconds: (ProcessInfo.processInfo.systemUptime - rendered) * 1000)
     }
 
@@ -697,6 +726,7 @@ final class PracticeSession {
             audio.play(.bonus, at: point)
             drones[drone.id] = drone
             drone.orient(toward: camera, previous: point, deltaTime: 1)
+            frameCosts.spawned = true
             metrics.recordEntry(stage: search.stage, kind: kind, distance: distance, wait: search.waiting, wave: rules.wave)
             search = EntrySearch()
             state.entryBlocked = false

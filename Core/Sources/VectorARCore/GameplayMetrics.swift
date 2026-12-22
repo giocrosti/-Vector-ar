@@ -2,6 +2,7 @@ import Foundation
 
 /// Bounded timing samples and event counts for a gameplay session.
 public struct GameplayMetrics: Encodable, Sendable {
+    public var frames = FrameProfile()
     public struct Entry: Encodable, Sendable {
         public let stage: String
         public let kind: String
@@ -127,9 +128,10 @@ public struct GameplayMetrics: Encodable, Sendable {
         return Timing(p50: percentile(0.50), p95: percentile(0.95))
     }
 
-    private enum CodingKeys: String, CodingKey { case entries, activeDrones, hiddenDrones, thermalLimit, thermalState, counters, simulation, rendering, blockedShots, fourDroneAutomatic, automaticFrames }
+    private enum CodingKeys: String, CodingKey { case frames, entries, activeDrones, hiddenDrones, thermalLimit, thermalState, counters, simulation, rendering, blockedShots, fourDroneAutomatic, automaticFrames }
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(frames, forKey: .frames)
         try container.encode(entries, forKey: .entries)
         try container.encode(activeDrones, forKey: .activeDrones)
         try container.encode(hiddenDrones, forKey: .hiddenDrones)

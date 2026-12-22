@@ -35,7 +35,8 @@ final class ActiveDrone {
     private(set) var visible = true
     private(set) var hasSight = true
 
-    func updateCover(camera: SIMD3<Float>, world: any WorldQueries) {
+    @discardableResult
+    func updateCover(camera: SIMD3<Float>, world: any WorldQueries) -> Double {
         hasSight = world.unobstructed(from: camera, to: position)
         var exposed = hasSight
         if !hasSight {
@@ -51,12 +52,14 @@ final class ActiveDrone {
                 }
             }
         }
+        let maskStart = ProcessInfo.processInfo.systemUptime
         coverMask.update(depth: exposed ? (world as? ARWorldQueries)?.depth : nil,
                          center: position, radius: radius, parent: anchor)
         if visible != exposed {
             visible = exposed
             anchor.isEnabled = exposed
         }
+        return (ProcessInfo.processInfo.systemUptime - maskStart) * 1000
     }
     var attackDeadline: Double?
     private var warningStart = 0.0
