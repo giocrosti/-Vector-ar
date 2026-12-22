@@ -225,6 +225,16 @@ public struct ScanOccupancyGrid: Sendable {
     /// subsegment is bounded by an AABB expanded by the radius. The subdivision
     /// limits excess volume on diagonals; it never leaves gaps between samples.
     public func isFreeSweep(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float) -> Bool {
+        checkSweep(from: from, to: to, radius: radius, requireObserved: true)
+    }
+
+    /// Additional veto for sight rays that already have current depth evidence.
+    /// This alone never certifies a new spawn.
+    public func hasNoKnownBarrier(from: SIMD3<Float>, to: SIMD3<Float>) -> Bool {
+        checkSweep(from: from, to: to, radius: 0, requireObserved: false)
+    }
+
+    private func checkSweep(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float, requireObserved: Bool) -> Bool {
         guard isFinite(from), isFinite(to), radius.isFinite, radius >= 0 else { return false }
         let start = SIMD3<Double>(from) / Double(resolution)
         let end = SIMD3<Double>(to) / Double(resolution)
@@ -253,7 +263,8 @@ public struct ScanOccupancyGrid: Sendable {
                 for y in low.y...high.y {
                     for z in low.z...high.z {
                         let cell = VoxelIndex(x: x, y: y, z: z)
-                        if cells[cell] == .free { continue }
+                        let state = cells[cell] ?? .unknown
+                        if state == .free || (!requireObserved && state == .unknown) { continue }
                         // The expanded segment box overestimates the sphere near
                         // its corners. Skip cells proven farther than the radius.
                         var distanceSquared = 0.0

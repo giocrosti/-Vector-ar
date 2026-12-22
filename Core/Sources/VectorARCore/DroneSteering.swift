@@ -292,36 +292,29 @@ public struct DroneSteering: Sendable {
         stalledTime = 0
     }
 
-    /// Distributed entry candidates, with the most visible first. The world
-    /// validates each sphere and retains the sides and rear as alternatives.
+    /// Try the central band at medium distance, then nearer and farther.
+    /// The caller checks actual screen projection and sensor evidence.
     public static func spawnCandidates(player: SIMD3<Float>, forward: SIMD3<Float>,
                                        floorHeight: Float?, seed: Int,
                                        tuning: GameplayTuning = GameplayTuning()) -> [SIMD3<Float>] {
-        guard player.isFinitePoint, forward.isFinitePoint else { return [] }
-        let direction = horizontalDirection(forward, fallback: seed)
-        let bearing = atan2(direction.z, direction.x)
-        let start = wrapped(seed)
+        guard player.isFinitePoint, forward.isFinitePoint, length(forward) > 0.0001 else { return [] }
+        let axis = forward / length(forward)
+        let flat = horizontalDirection(axis, fallback: seed)
+        let side = SIMD3<Float>(-flat.z, 0, flat.x) * (seed.isMultiple(of: 2) ? Float(1) : -1)
+        let low = tuning.spawnMinimum, high = tuning.spawnMaximum
+        let mid = (low + high) / 2
+        let offsets: [SIMD2<Float>] = [[0,0], [0.20,0], [-0.20,0], [0,0.13], [0,-0.13],
+                                       [0.35,0.10], [-0.35,0.10], [0.35,-0.10], [-0.35,-0.10]]
         var result: [SIMD3<Float>] = []
-        for ring in 0..<3 {
-            for index in 0..<slotCount {
-                let angle = bearing + Float(wrapped(start + index * 5)) * 2 * .pi / Float(slotCount)
-                let distance = tuning.spawnMinimum
-                    + Float((start + index + ring) % 3) / 2 * (tuning.spawnMaximum - tuning.spawnMinimum)
-                let height = Float((start + index * 2) % 3) * 0.4
-                let y = floorHeight.flatMap { $0.isFinite ? $0 : nil }.map { $0 + 0.55 + height }
-                    ?? (player.y - 0.3 + height)
-                let vertical = y - player.y
-                guard abs(vertical) < distance else { continue }
-                let horizontal = (distance * distance - vertical * vertical).squareRoot()
-                result.append(SIMD3(player.x + cos(angle) * horizontal, y, player.z + sin(angle) * horizontal))
+        for distance in [mid, (low + mid) / 2, low, (mid + high) / 2, high] {
+            for offset in offsets {
+                let ray = axis + side * offset.x + SIMD3<Float>(0, offset.y, 0)
+                let point = player + ray * (distance / length(ray))
+                if let floorHeight, point.y <= floorHeight { continue }
+                result.append(point)
             }
         }
-        let axis = length(forward) > 0.0001 ? forward / length(forward) : direction
-        return result.sorted {
-            let a = $0 - player
-            let b = $1 - player
-            return dot(a, axis) / length(a) > dot(b, axis) / length(b)
-        }
+        return result
     }
 
     private func shellGoal(sector: Int, player: SIMD3<Float>, floorHeight: Float?) -> SIMD3<Float> {

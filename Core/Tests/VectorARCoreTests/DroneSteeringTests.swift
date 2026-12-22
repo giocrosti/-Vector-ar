@@ -16,17 +16,19 @@ final class DroneSteeringTests: XCTestCase {
         }
     }
 
-    func testSpawnRingAndSlots() {
+    func testForwardSpawnAndSlots() {
         var tuning = GameplayTuning()
-        tuning.spawnMinimum = 3
-        tuning.spawnMaximum = 5
+        tuning.spawnMinimum = 2
+        tuning.spawnMaximum = 5 // previously saved maximum is clamped to four metres
         let points = DroneSteering.spawnCandidates(player: .zero, forward: [0,0,-1], floorHeight: -1, seed: 1, tuning: tuning)
         XCTAssertFalse(points.isEmpty)
-        XCTAssertTrue(points.allSatisfy { (2.999...5.001).contains(simd_length($0)) })
+        XCTAssertTrue(points.allSatisfy { (1.999...4.001).contains(simd_length($0)) })
         let first = simd_normalize(points[0])
         XCTAssertGreaterThan(simd_dot(first, SIMD3<Float>(0, 0, -1)), 0.95)
-        XCTAssertLessThan(simd_dot(simd_normalize(points.last!), SIMD3<Float>(0, 0, -1)), 0)
-        XCTAssertEqual(Set(points.map { ($0.x > 0 ? 1 : 0) + ($0.z > 0 ? 2 : 0) }).count, 4)
+        XCTAssertTrue(points.allSatisfy { $0.z < 0 })
+        XCTAssertTrue(points.contains { $0.x > 0 } && points.contains { $0.x < 0 })
+        XCTAssertTrue(points.contains { simd_length($0) == 2 })
+        XCTAssertTrue(points.contains { simd_length($0) == 4 })
         var used = Set<Int>()
         for (id, kind) in DroneKind.allCases.enumerated() {
             var drone = DroneSteering(kind: kind, id: id, position: [0,0,-4])
