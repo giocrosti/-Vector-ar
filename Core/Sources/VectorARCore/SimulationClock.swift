@@ -12,8 +12,8 @@ public struct SimulationClock: Sendable {
             return 0
         }
         lostTime = 0
-        remainder += min(0.05, seconds)
-        let steps = min(3, Int((remainder + 1e-10) / Self.step))
+        remainder += min(2 * Self.step, seconds)
+        let steps = min(2, Int((remainder + 1e-10) / Self.step))
         remainder = max(0, remainder - Double(steps) * Self.step)
         return steps
     }

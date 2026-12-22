@@ -93,6 +93,7 @@ final class PracticeSession {
     private let arrival = DroneArrival()
     private var aimedID: Int?
     private var stepIndex = 0
+    private var geometryRevision: UInt64 = 0
     private var director = AttackDirector()
     private var cameraVelocity = SIMD3<Float>.zero
     private var heartbeatAt = 0.0
@@ -514,6 +515,7 @@ final class PracticeSession {
         let dt = Float(SimulationClock.step)
         let measuringBurst = drones.count == 4 && fireHeld && rules.spec.mode == .auto &&
             !rules.burstMode && rules.reloadRemaining == 0 && rules.switchRemaining == 0
+        geometryRevision = worker?.geometryRevision ?? 0
         for index in 0..<steps {
             let from = previous + (camera - previous) * (Float(index) / Float(steps))
             let to = previous + (camera - previous) * (Float(index + 1) / Float(steps))
@@ -540,13 +542,21 @@ final class PracticeSession {
             }
             cameraVelocity += ((to - from) / dt - cameraVelocity) * 0.16
             var inputs: [EnemyAttackInput] = []
+            let due = index == 0 ? drones.values.min {
+                ($0.nextSight, $0.id) < ($1.nextSight, $1.id)
+            } : nil
             for drone in drones.values {
                 let movementStart = nowMS
                 simulate(drone, camera: camera, dt: dt, world: world, line: drone.hasSight)
                 frameCosts.movement += nowMS - movementStart
                 let perceptionStart = nowMS
-                let maskTime = drone.updateCover(camera: camera, world: world)
-                frameCosts.mask += maskTime
+                var maskTime = 0.0
+                if drone === due, started + 0.0005 >= drone.nextSight {
+                    drone.nextSight = started + 0.1
+                    maskTime = drone.updateCover(camera: camera, world: world)
+                    frameCosts.mask += maskTime
+                    drone.canAttack = drone.hasSight && world.confirmedSight(camera: camera, target: drone.position)
+                }
                 defer { frameCosts.perception += max(0, nowMS - perceptionStart - maskTime) }
                 if index == 0, drone.recovery.update(seconds: seconds, occluded: !drone.visible,
                     attacking: director.isAttacking(drone.id),
@@ -557,7 +567,7 @@ final class PracticeSession {
                 if !rules.attacksDisabled, simulationTime >= drone.attackAllowedAt, let logical = rules.drone(id: drone.id) {
                     inputs.append(EnemyAttackInput(id: drone.id, kind: drone.kind, position: drone.position,
                         radius: drone.radius, damage: logical.attackDamage,
-                        lineOfSight: drone.hasSight && world.confirmedSight(camera: camera, target: drone.position),
+                        lineOfSight: drone.canAttack,
                         visible: drone.visible, blinked: drone.justBlinked))
                 } else { drone.clearAttack() }
                 drone.justBlinked = false
@@ -841,7 +851,10 @@ final class PracticeSession {
             drone.autonomy.route.removeFirst()
         }
         let goal = drone.autonomy.route.first ?? intent.goal
-        if (stepIndex + drone.id).isMultiple(of: 3) {
+        let due = drone.nextAvoidance ?? (simulationTime + Double(drone.id % 4) / 32)
+        drone.nextAvoidance = due
+        if simulationTime >= due {
+            drone.nextAvoidance = due + (floor((simulationTime - due) * 8) + 1) / 8
             drone.avoidance = avoidance(for: drone, goal: goal, world: world)
         }
         let current = drone.position
@@ -850,7 +863,9 @@ final class PracticeSession {
             accelerationMultiplier: settings.droneAccelerationMultiplier, avoidance: drone.avoidance,
             otherDrones: obstacles(excluding: drone.id), attacking: director.isAttacking(drone.id))
         var next = proposal
-        if !drone.steering.keepsDistance(to: proposal, player: camera) || world.blocked(from: current, to: proposal, radius: drone.radius) {
+        if !drone.steering.keepsDistance(to: proposal, player: camera) || drone.corridor.blocked(
+            from: current, to: proposal, radius: drone.radius, step: stepIndex, geometry: geometryRevision,
+            cast: { world.blocked(from: $0, to: $1, radius: $2) }) {
             next = current
             let direction = simd_normalize(camera - current + SIMD3<Float>(0, 0.01, 0))
             let lateral = SIMD3<Float>(-direction.z, 0, direction.x)
@@ -914,6 +929,7 @@ final class PracticeSession {
     private func updateAttacks(inputs: [EnemyAttackInput], dt: Float, player: SIMD3<Float>, view: ARView) {
         let events = director.update(deltaTime: dt, playerPosition: player, playerVelocity: cameraVelocity,
             drones: inputs, difficulty: rules.configuration.difficulty, tuning: settings)
+        var validated = [Int: Bool]()
         for event in events {
             switch event {
             case let .chargeStarted(id, duration):
@@ -924,7 +940,11 @@ final class PracticeSession {
                 drones[id]?.clearAttack()
             case let .projectile(intent):
                 nextProjectileID += 1
-                guard let drone = drones[intent.droneID],
+                guard let drone = drones[intent.droneID], let world else { continue }
+                if validated[drone.id] == nil {
+                    validated[drone.id] = world.confirmedSight(camera: player, target: drone.position)
+                }
+                guard validated[drone.id] == true,
                       let projectile = EnemyProjectile(id: nextProjectileID, origin: intent.origin,
                         direction: intent.direction, speed: intent.speed, maxDistance: intent.maxDistance,
                         damage: intent.damage, view: view, kind: drone.kind, radius: intent.radius) else { continue }

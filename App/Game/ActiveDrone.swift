@@ -31,6 +31,10 @@ final class ActiveDrone {
     var isPlanning = false
     var recovery = CoverRecovery()
     var attackAllowedAt = 0.0
+    var corridor = MotionCorridor()
+    var nextSight = -Double.infinity
+    var canAttack = false
+    var nextAvoidance: Double?
     private let coverMask = DroneCoverMask()
     private(set) var visible = true
     private(set) var hasSight = true

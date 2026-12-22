@@ -36,7 +36,7 @@ final class CombatPresentation {
                  effects: GameEffects, audio: GameAudio) {
         for (id, item) in falling {
             let drone = item.drone
-            if let camera = (world as? ARWorldQueries)?.cameraPosition { drone.updateCover(camera: camera, world: world) }
+
             drone.advanceDamageVisuals(deltaTime: dt, reduced: effects.reduced)
             let age = Float(now - item.time)
             let next = drone.position - SIMD3<Float>(0, 9.81 * age * dt, 0)
@@ -74,7 +74,7 @@ final class CombatPresentation {
             let drone = drones[id] ?? falling[id]?.drone
             guard drone?.visible != false, let center = drone?.model.position(relativeTo: nil) ?? hit?.point else { return nil }
             let c = transform.columns.3
-            guard world.unobstructed(from: SIMD3(c.x,c.y,c.z), to: center) else { return nil }
+            guard drone?.hasSight ?? world.unobstructed(from: SIMD3(c.x,c.y,c.z), to: center) else { return nil }
             let point = center + SIMD3<Float>(0, drone?.radius ?? 0, 0)
             let local = inverse * SIMD4<Float>(point, 1)
             guard local.z < 0, let pixel = view.project(point), view.bounds.contains(pixel) else { return nil }

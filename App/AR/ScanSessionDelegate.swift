@@ -10,6 +10,8 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
     private let meshQueue = DispatchQueue(label: "it.vectorar.mesh", qos: .userInitiated)
     private let navigationQueue = DispatchQueue(label: "it.vectorar.navigation", qos: .userInitiated)
     private let snapshotLock = NSLock()
+    private var meshRevision: UInt64 = 0
+    var geometryRevision: UInt64 { snapshotLock.withLock { meshRevision } }
     private var publishedEnvironment: EnvironmentSnapshot?
     var gridSnapshot: ScanOccupancyGrid? {
         snapshotLock.withLock { publishedEnvironment?.grid }
@@ -157,6 +159,7 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) { update(anchors) }
 
     private func update(_ anchors: [ARAnchor]) {
+        if anchors.contains(where: { $0 is ARMeshAnchor }) { snapshotLock.withLock { meshRevision &+= 1 } }
         guard !failed, !interrupted, !recovering else { return }
         let now = ProcessInfo.processInfo.systemUptime
         for anchor in anchors {
@@ -171,6 +174,7 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
     }
 
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
+        if anchors.contains(where: { $0 is ARMeshAnchor }) { snapshotLock.withLock { meshRevision &+= 1 } }
         for anchor in anchors {
             meshes.removeValue(forKey: anchor.identifier)
             lastMeshUpdate.removeValue(forKey: anchor.identifier)
