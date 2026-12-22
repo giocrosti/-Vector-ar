@@ -2,6 +2,15 @@ import XCTest
 @testable import VectorARCore
 
 final class EntrySearchTests: XCTestCase {
+    func testRecoveryIgnoresOffscreenAndPausesDuringCamouflage() {
+        var recovery = CoverRecovery()
+        XCTAssertFalse(recovery.update(seconds: 9, occluded: false, attacking: false, camouflaged: false))
+        XCTAssertFalse(recovery.update(seconds: 9, occluded: true, attacking: true, camouflaged: false))
+        XCTAssertFalse(recovery.update(seconds: 7, occluded: true, attacking: false, camouflaged: false))
+        XCTAssertFalse(recovery.update(seconds: 2, occluded: true, attacking: false, camouflaged: true))
+        XCTAssertTrue(recovery.update(seconds: 1, occluded: true, attacking: false, camouflaged: false))
+    }
+
     func testSurfacesAndMissingDepth() throws {
         for kind in DroneKind.allCases {
             let r = kind.configuration.radius

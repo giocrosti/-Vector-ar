@@ -521,6 +521,12 @@ final class PracticeSession {
             for drone in drones.values {
                 simulate(drone, camera: to, dt: dt, world: world, line: drone.hasSight)
                 drone.updateCover(camera: camera, world: world)
+                if index == 0, drone.recovery.update(seconds: seconds, occluded: !drone.visible,
+                    attacking: director.isAttacking(drone.id),
+                    camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id)) {
+                    removeDrone(drone.id, requeue: true)
+                    continue
+                }
                 if !rules.attacksDisabled, let logical = rules.drone(id: drone.id) {
                     inputs.append(EnemyAttackInput(id: drone.id, kind: drone.kind, position: drone.position,
                         radius: drone.radius, damage: logical.attackDamage,
@@ -932,7 +938,11 @@ final class PracticeSession {
         audio.removeDrone(id: id)
         state.indicators.removeAll { $0.id == id }
         drones.removeValue(forKey: id)?.remove()
-        if requeue { metrics.record("drone.removed.requeue"); rules.discardDrone(id: id) }
+        if requeue {
+            if aimedID == id { aimedID = nil }
+            metrics.record("drone.removed.requeue")
+            rules.discardDrone(id: id)
+        }
     }
 
     private func removeDrones(requeue: Bool) {

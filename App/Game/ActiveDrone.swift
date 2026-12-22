@@ -29,6 +29,7 @@ final class ActiveDrone {
     var wasStopped = false
     var autonomy = DroneAutonomy()
     var isPlanning = false
+    var recovery = CoverRecovery()
     private let coverMask = DroneCoverMask()
     private(set) var visible = true
     private(set) var hasSight = true
