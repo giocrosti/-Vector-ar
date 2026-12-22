@@ -550,14 +550,12 @@ final class PracticeSession {
                 simulate(drone, camera: camera, dt: dt, world: world, line: drone.hasSight)
                 frameCosts.movement += nowMS - movementStart
                 let perceptionStart = nowMS
-                var maskTime = 0.0
                 if drone === due, started + 0.0005 >= drone.nextSight {
                     drone.nextSight = started + 0.1
-                    maskTime = drone.updateCover(camera: camera, world: world)
-                    frameCosts.mask += maskTime
+                    drone.updateCover(camera: camera, world: world)
                     drone.canAttack = drone.hasSight && world.confirmedSight(camera: camera, target: drone.position)
                 }
-                defer { frameCosts.perception += max(0, nowMS - perceptionStart - maskTime) }
+                defer { frameCosts.perception += max(0, nowMS - perceptionStart) }
                 if index == 0, drone.recovery.update(seconds: seconds, occluded: !drone.visible,
                     attacking: director.isAttacking(drone.id),
                     camouflaged: rules.configuration.mode != .training && rules.isCamouflaged(id: drone.id)) {
@@ -571,6 +569,14 @@ final class PracticeSession {
                         visible: drone.visible, blinked: drone.justBlinked))
                 } else { drone.clearAttack() }
                 drone.justBlinked = false
+            }
+            if index == 0, let partial = drones.values.filter({ $0.partialCover }).min(by: {
+                ($0.nextMask, $0.id) < ($1.nextMask, $1.id)
+            }), started >= partial.nextMask {
+                let t = nowMS
+                partial.nextMask = started + 0.2
+                partial.updateMask(depth: (world as? ARWorldQueries)?.depth)
+                frameCosts.mask += nowMS - t
             }
             updateAttacks(inputs: inputs, dt: dt, player: to, view: view)
             let capsule = to - forward * 0.10

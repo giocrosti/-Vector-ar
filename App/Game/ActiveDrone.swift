@@ -39,31 +39,39 @@ final class ActiveDrone {
     private(set) var visible = true
     private(set) var hasSight = true
 
-    @discardableResult
-    func updateCover(camera: SIMD3<Float>, world: any WorldQueries) -> Double {
+    var nextMask = -Double.infinity
+    private(set) var partialCover = false
+
+    func updateCover(camera: SIMD3<Float>, world: any WorldQueries) {
         hasSight = world.unobstructed(from: camera, to: position)
         var exposed = hasSight
-        if !hasSight {
-            // A covered sensor cannot fire. An exposed wing can still be hit.
-            let delta = position - camera
+        let depth = (world as? ARWorldQueries)?.depth
+        partialCover = false
+        let delta = position - camera
+        if (!hasSight || depth != nil) && simd_length_squared(delta) > 0.000001 {
             let side = simd_cross(delta, SIMD3<Float>(0, 1, 0))
             let right = simd_length_squared(side) > 0.000001 ? simd_normalize(side) : SIMD3<Float>(1,0,0)
             let up = simd_normalize(simd_cross(right, delta))
             for axis in [up, -up, right, -right] {
-                if world.unobstructed(from: camera, to: position + axis * radius) {
+                let edge = position + axis * radius
+                if hasSight {
+                    if depth?.hides(edge, margin: radius) == true { partialCover = true; break }
+                } else if world.unobstructed(from: camera, to: edge) {
                     exposed = true
+                    partialCover = depth != nil
                     break
                 }
             }
         }
-        let maskStart = ProcessInfo.processInfo.systemUptime
-        coverMask.update(depth: exposed ? (world as? ARWorldQueries)?.depth : nil,
-                         center: position, radius: radius, parent: anchor)
+        if !partialCover { coverMask.hide() }
         if visible != exposed {
             visible = exposed
             anchor.isEnabled = exposed
         }
-        return (ProcessInfo.processInfo.systemUptime - maskStart) * 1000
+    }
+
+    func updateMask(depth: DepthCoverFrame?) {
+        coverMask.update(depth: depth, center: position, radius: radius, parent: anchor)
     }
     var attackDeadline: Double?
     private var warningStart = 0.0
