@@ -43,6 +43,26 @@ public struct DroneSteering: Sendable {
         }
     }
 
+    public var orbitLimit: Float?
+    public static func attackDelay(at distance: Float) -> Double { distance < 2 ? 1.5 : 0 }
+
+    /// Check the entire centre trajectory, including a Phantom jump chord.
+    public func keepsDistance(to end: SIMD3<Float>, player: SIMD3<Float>) -> Bool {
+        let start = position - player
+        let travel = end - position
+        let closest = min(1, max(0, -Self.dot(start, travel) / max(0.0000001, Self.dot(travel, travel))))
+        if Self.length(start) < 1 { return Self.dot(start, travel) >= 0 }
+        return Self.length(start + travel * closest) >= 1
+    }
+
+    public func retreat(from player: SIMD3<Float>, dt: Float) -> SIMD3<Float>? {
+        let delta = position - player
+        let d = Self.length(delta)
+        guard d < 1 else { return nil }
+        let axis = d > 0.0001 ? delta / d : SIMD3<Float>(0,0,-1)
+        return position + axis * min(1 - d, maximumSpeed * dt)
+    }
+
     private let id: Int
     private let tuning: GameplayTuning
     private let hoverPhase: Float
@@ -318,13 +338,14 @@ public struct DroneSteering: Sendable {
     }
 
     private func shellGoal(sector: Int, player: SIMD3<Float>, floorHeight: Float?) -> SIMD3<Float> {
-        let radius: Float
+        var radius: Float
         switch kind {
         case .scout: radius = tuning.scoutOrbit
         case .sentinel: radius = tuning.sentinelOrbit
         case .titan: radius = tuning.titanOrbit
         case .phantom: radius = tuning.phantomOrbit
         }
+        if let orbitLimit { radius = max(1, min(radius, orbitLimit)) }
         let angle = Float(sector) * 2 * .pi / Float(Self.slotCount)
         let radial = Self.horizontalDirection(position - player, fallback: sector)
         let bearing = atan2(radial.z, radial.x)

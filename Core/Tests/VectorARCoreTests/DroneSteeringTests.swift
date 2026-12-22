@@ -16,6 +16,21 @@ final class DroneSteeringTests: XCTestCase {
         }
     }
 
+    func testMinimumPlayerDistanceAndRetreat() throws {
+        for kind in DroneKind.allCases {
+            var drone = DroneSteering(kind: kind, id: 0, position: [1,0,0])
+            XCTAssertFalse(drone.keepsDistance(to: [-2,0,0], player: .zero))
+            XCTAssertTrue(drone.keepsDistance(to: [1,0,1], player: .zero))
+            let retreat = try XCTUnwrap(drone.retreat(from: [0.2,0,0], dt: 1.0 / 60))
+            XCTAssertGreaterThan(retreat.x, 1)
+            drone.orbitLimit = 0.7
+            let goal = step(&drone, move: false).goal
+            XCTAssertEqual(simd_length(SIMD2(goal.x,goal.z)), 1, accuracy: 0.001)
+        }
+        XCTAssertEqual(DroneSteering.attackDelay(at: 1.99), 1.5)
+        XCTAssertEqual(DroneSteering.attackDelay(at: 2), 0)
+    }
+
     func testForwardSpawnAndSlots() {
         var tuning = GameplayTuning()
         tuning.spawnMinimum = 2
