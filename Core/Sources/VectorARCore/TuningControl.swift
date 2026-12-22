@@ -122,7 +122,7 @@ public enum TuningControl: String, Sendable, CaseIterable {
         case .blinkMinimum: ("Manovre", "Salto minimo (s)", 10, 5...12, 0.05)
         case .blinkMaximum: ("Manovre", "Salto massimo (s)", 14, 12...22, 0.05)
         case .spawnInset: ("Manovre", "Margine inquadratura", 0.10, 0.05...0.20, 0.01)
-        case .spawnMinimum: ("Manovre", "Ingresso minimo (m)", 2, 2...3, 0.05)
+        case .spawnMinimum: ("Manovre", "Ingresso minimo (m)", 2, 1...3, 0.05)
         case .spawnMaximum: ("Manovre", "Ingresso massimo (m)", 4, 3...4, 0.05)
         case .waveSpeedGain: ("Manovre", "Velocità per ondata", 0.03, 0...0.1, 0.01)
         case .waveSpeedCap: ("Manovre", "Incremento massimo", 0.45, 0...1, 0.05)

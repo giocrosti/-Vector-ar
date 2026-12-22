@@ -135,7 +135,7 @@ public struct MatchRules: Sendable {
     public private(set) var endReason: MatchEndReason?
     public var trainingDrone: DroneKind?
     private var nextID = 0
-    private var spawnedInWave = 0
+    private var remainingWaveKinds = MatchRules.waveKinds(for: 1)
     private var pendingReplacements: [MatchDrone] = []
     private var earnedBonuses: [BonusKind] = []
     private let tuning: GameplayTuning
@@ -167,7 +167,7 @@ public struct MatchRules: Sendable {
         switch configuration.mode {
         case .training: 1
         case .timeAttack: min(tuning.maxActiveDrones, configuration.difficulty == .easy ? 1 : 2)
-        case .survival: min(tuning.maxActiveDrones, waveDroneCount, 1 + wave)
+        case .survival: min(tuning.maxActiveDrones, Self.waveDroneCount(for: wave), 1 + wave)
         }
     }
 
@@ -223,32 +223,58 @@ public struct MatchRules: Sendable {
             !needsReload
     }
 
-    private var waveDroneCount: Int { min(24, wave + 2) }
+    private static func waveDroneCount(for wave: Int) -> Int { min(24, wave + 2) }
+
+    private static func waveKinds(for wave: Int) -> [DroneKind] {
+        let count = waveDroneCount(for: wave)
+        let kinds = DroneKind.allCases
+        let unlockedKinds = min(kinds.count, wave)
+        return (0..<count).map { index in
+            if wave.isMultiple(of: 5) && index == count - 1 { return .titan }
+            return kinds[index % unlockedKinds]
+        }
+    }
 
     public var nextDroneKind: DroneKind? {
         guard !isFinished, intermission == 0, drones.count < maxActiveDrones else { return nil }
         if let replacement = pendingReplacements.first { return replacement.kind }
         if configuration.mode == .training, let trainingDrone { return trainingDrone }
         if configuration.mode != .survival { return DroneKind.allCases[nextID % DroneKind.allCases.count] }
-        guard spawnedInWave < waveDroneCount else { return nil }
-        if wave.isMultiple(of: 5) && spawnedInWave == waveDroneCount - 1 { return .titan }
-        let kinds = DroneKind.allCases
-        let unlockedKinds = min(kinds.count, wave)
-        return kinds[spawnedInWave % unlockedKinds]
+        return remainingWaveKinds.first
     }
 
-    /// Call only after placement has been verified for `nextDroneKind`.
+    /// Ordered placement candidates. Survival may defer the first drone in favor
+    /// of an already scheduled smaller one, keeping the final boss slot intact.
+    public var entryKinds: [DroneKind] {
+        guard let first = nextDroneKind else { return [] }
+        guard configuration.mode == .survival else { return [first] }
+        var candidates = [first]
+        let newKinds = remainingWaveKinds.dropLast(wave.isMultiple(of: 5) ? 1 : 0)
+        for kind in pendingReplacements.map(\.kind) + newKinds {
+            if kind.configuration.radius < first.configuration.radius && !candidates.contains(kind) {
+                candidates.append(kind)
+            }
+        }
+        return candidates
+    }
+
+    /// Call only after placement has been verified for the selected entry kind.
     @discardableResult
-    public mutating func spawnDrone() -> MatchDrone? {
-        guard let kind = nextDroneKind else { return nil }
+    public mutating func spawnDrone(preferred: DroneKind? = nil) -> MatchDrone? {
+        let candidates = entryKinds
+        guard let kind = preferred ?? candidates.first, candidates.contains(kind) else { return nil }
         let drone: MatchDrone
-        if !pendingReplacements.isEmpty {
-            drone = pendingReplacements.removeFirst()
+        if let replacement = pendingReplacements.firstIndex(where: { $0.kind == kind }) {
+            drone = pendingReplacements.remove(at: replacement)
         } else {
-            let boss = configuration.mode == .survival && wave.isMultiple(of: 5) && spawnedInWave == waveDroneCount - 1
+            var boss = false
+            if configuration.mode == .survival {
+                guard let index = remainingWaveKinds.firstIndex(of: kind) else { return nil }
+                boss = wave.isMultiple(of: 5) && remainingWaveKinds.count == 1
+                remainingWaveKinds.remove(at: index)
+            }
             drone = MatchDrone(id: nextID, kind: kind, isBoss: boss, difficulty: configuration.difficulty, wave: wave, tuning: tuning)
             nextID += 1
-            spawnedInWave += 1
         }
         drones.append(drone)
         return drone
@@ -419,11 +445,11 @@ public struct MatchRules: Sendable {
                 earnedBonuses.append(bonuses[(stats.kills / 3 - 1) % bonuses.count])
             }
         }
-        if configuration.mode == .survival && spawnedInWave == waveDroneCount &&
+        if configuration.mode == .survival && remainingWaveKinds.isEmpty &&
             drones.isEmpty && pendingReplacements.isEmpty {
             intermission = 4.5
             wave += 1
-            spawnedInWave = 0
+            remainingWaveKinds = Self.waveKinds(for: wave)
         }
         return destroyed ? .destroyed : .hit
     }

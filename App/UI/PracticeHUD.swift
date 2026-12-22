@@ -178,6 +178,8 @@ struct PracticeHUD: View {
                            tint: match.wave.isMultiple(of: 5) ? .orange : cyan)
             } else if match.attackWarning && !match.boundaryWarning {
                 warning(match.incomingShots > 0 ? "PROIETTILI IN ARRIVO" : "ATTACCO NEMICO", icon: "exclamationmark.triangle.fill", tint: .orange)
+            } else if match.entryBlocked && !match.boundaryWarning {
+                warning("Girati verso uno spazio più libero", icon: "scope", tint: .white)
             } else if !match.hasTarget && !match.boundaryWarning {
                 warning("Inquadra uno spazio libero", icon: "scope", tint: .white)
             }

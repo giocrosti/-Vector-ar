@@ -28,7 +28,7 @@ public struct CoverDepth: Sendable {
         for offset in [SIMD2<Int>(0,0), SIMD2(1,0), SIMD2(-1,0), SIMD2(0,1), SIMD2(0,-1)] {
             let x = uv.x + offset.x, y = uv.y + offset.y
             guard x >= 0, x < size.x, y >= 0, y < size.y,
-                  let d = read(x, y), d.isFinite, (0.2...5).contains(d) else { continue }
+                  let d = read(x, y), d.isFinite, d >= 0.2 else { continue }
             values.append(d)
         }
         guard values.count >= 3 else { return nil }
