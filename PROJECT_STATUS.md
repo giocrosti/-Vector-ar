@@ -2,7 +2,7 @@
 
 ## 0.13.1 · Build 21, sorgenti su main
 
-Coperture con mesh e profondità LiDAR, interruzione del fuoco, manovra laterale e controllo dei colpi in entrambe le direzioni. [CI completa](https://github.com/giocrosti/-Vector-ar/actions/runs/51015587971) su `1713302` superata con 127 test Core, 7 UI, 10 Python e build arm64. Tiro simulato 10/10 statico e 20/20 in movimento. Dopo un tocco sintetico perso il test usa una pressione di 0,18 s. Ancora da provare su iPhone con [divano e mobili](GUIDA_TEST.md), inclusi i tocchi rapidi e la fluidità. Nessun nuovo IPA pubblicato.
+Coperture con mesh e profondità LiDAR, interruzione del fuoco, manovra laterale e controllo dei colpi in entrambe le direzioni. [CI completa](https://github.com/giocrosti/-Vector-ar/actions/runs/51015587971) su `1713302` superata con 127 test Core, 7 UI, 10 Python e build arm64. Tiro simulato 10/10 statico e 20/20 in movimento. Dopo un tocco sintetico perso il test usa una pressione di 0,18 s. Ancora da provare su iPhone con [divano e mobili](GUIDA_TEST.md), inclusi i tocchi rapidi e la fluidità. [Pre-release 0.13.1](https://github.com/giocrosti/-Vector-ar/releases/tag/v0.13.1) dal commit `057ecaa`. [Build](https://github.com/giocrosti/-Vector-ar/actions/runs/51022394224) arm64 verificata. IPA e ZIP riscaricati dai link pubblici e confrontati con gli originali. SHA-256 IPA `2965ab624e2fdde1ccb35b06bc3cd49e6d4fc4363e55d8e02507b38f05771c5a`.
 
 ## Revisione single player
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.1 · Build 21 in sviluppo
+## 0.13.1 · Build 21 per iPhone
 
 - Il gioco combina la mesh con la profondità LiDAR corrente per nascondere i droni dietro i mobili, anche parzialmente. Modello e indicatori spariscono dietro una copertura completa.
 - La perdita di vista interrompe la carica e le raffiche. Il drone prova un settore laterale con i controlli di movimento abituali.
