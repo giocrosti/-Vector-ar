@@ -48,7 +48,27 @@ final class ScanOccupancyGridTests: XCTestCase {
         XCTAssertEqual(grid.summary.observedFraction, 4 / Double(12 * 12 * 12), accuracy: 0.00001)
     }
 
-    func testOccupiedEvidenceTakesPrecedenceAndStopsFreeRay() {
+    func testDistinctDepthFramesClearOnlyStaleUnmeshedCells() {
+        let cell = SIMD3<Float>(0.6, 0.1, 0.1)
+        let camera = SIMD3<Float>(0.1, 0.1, 0.1)
+        let wall = CollisionMesh.box(center: cell, size: [0.1,1,1], yaw: 0)
+        var grid = ScanOccupancyGrid(resolution: 0.5)
+        grid.markOccupied(at: cell)
+        for t in [0.0, 0.1, 0.2, 0.2] { grid.observe(camera: camera, surface: [2,0.1,0.1], timestamp: t) }
+        XCTAssertEqual(grid.state(at: cell), .occupied)
+        grid.markOccupied(at: cell)
+        for t in [1.0, 1.0, 1.6] { grid.observe(camera: camera, surface: [2,0.1,0.1], timestamp: t) }
+        XCTAssertEqual(grid.state(at: cell), .occupied)
+        grid.observe(camera: camera, surface: [2,0.1,0.1], timestamp: 2, meshes: [wall])
+        XCTAssertEqual(grid.state(at: cell), .occupied)
+        for t in [3.0,3.2,3.6] { grid.observe(camera: camera, surface: [1.1,0.1,0.1], timestamp: t) }
+        XCTAssertEqual(grid.state(at: cell), .occupied)
+        for t in [4.0,4.2,4.5] { grid.observe(camera: camera, surface: [2,0.1,0.1], timestamp: t) }
+        XCTAssertEqual(grid.state(at: cell), .free)
+        XCTAssertTrue(grid.hasNoKnownBarrier(from: camera, to: [0.8,0.1,0.1]))
+    }
+
+    func testSingleObservationStopsAtOccupiedCell() {
         var grid = ScanOccupancyGrid(resolution: 0.5, halfExtent: SIMD3(3, 3, 3))
         grid.markOccupied(at: SIMD3(0.6, 0.1, 0.1))
         grid.observe(camera: SIMD3(0.1, 0.1, 0.1), surface: SIMD3(2.1, 0.1, 0.1))

@@ -228,17 +228,18 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             guard !failed, !interrupted, !recovering, status.isTrackingNormal else { return }
             let c = work.frame.camera.transform.columns.3
             let camera = SIMD3(c.x, c.y, c.z)
+            let protection = collisionMeshes
             // The profile's sparse grid may leave holes even with a stationary
             // camera. Refine the central area only while waiting for an entry.
             if needsEntrySample {
                 needsEntrySample = false
                 DepthSampler.sample(work.frame, step: 4, central: true) { point in
-                    grid.observe(camera: camera, surface: point)
+                    grid.observe(camera: camera, surface: point, timestamp: work.frame.timestamp, meshes: protection)
                     lastDepth = work.frame.timestamp
                 }
             }
             DepthSampler.sample(work.frame, step: work.step) { point in
-                grid.observe(camera: camera, surface: point)
+                grid.observe(camera: camera, surface: point, timestamp: work.frame.timestamp, meshes: protection)
                 lastDepth = work.frame.timestamp
                 let ray = point - camera
                 guard ray.x * ray.x + ray.z * ray.z > 0.25 else { return }

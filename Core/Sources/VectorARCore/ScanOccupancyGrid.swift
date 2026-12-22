@@ -50,13 +50,19 @@ struct VoxelIndex: Hashable, Sendable {
 }
 
 /// A bounded, sparse voxel grid in AR world coordinates (meters).
-/// Free cells require a valid LiDAR depth ray; occupied observations remain conservative until a new scan.
+/// Free cells require a valid LiDAR depth ray; only distinct timestamped depth frames can retire stale obstacles.
 public struct ScanOccupancyGrid: Sendable {
     public let resolution: Float
     private let halfCells: SIMD3<Int>
     private var cells: [VoxelIndex: OccupancyState] = [:]
     private var freeCount = 0
     private var occupiedCount = 0
+    private struct Crossing: Sendable {
+        let first: Double
+        var last: Double
+        var count: Int
+    }
+    private var crossings: [VoxelIndex: Crossing] = [:]
 
     public init(resolution: Float = 0.15, halfExtent: SIMD3<Float> = SIMD3(5, 3, 5)) {
         precondition(resolution.isFinite && resolution > 0)
@@ -86,6 +92,7 @@ public struct ScanOccupancyGrid: Sendable {
                 if state == .occupied { result.occupiedCount += 1 }
             }
         }
+        result.crossings = crossings.filter { result.contains($0.key) }
         return result
     }
 
@@ -290,7 +297,8 @@ public struct ScanOccupancyGrid: Sendable {
 
     /// Marks cells along the measured segment; the surface cell is occupied.
     /// Stops marking free space when the ray reaches previously observed occupied material.
-    public mutating func observe(camera: SIMD3<Float>, surface: SIMD3<Float>) {
+    public mutating func observe(camera: SIMD3<Float>, surface: SIMD3<Float>,
+                                 timestamp: Double? = nil, meshes: [CollisionMesh] = []) {
         guard isFinite(camera), isFinite(surface), camera != surface else { return }
         let surfaceIndex = index(at: surface)
         let direction = surface - camera
@@ -326,7 +334,14 @@ public struct ScanOccupancyGrid: Sendable {
         let maximumSteps = 2 * (halfCells.x + halfCells.y + halfCells.z) + 3
         for _ in 0..<maximumSteps {
             guard contains(current) else { break }
-            if current == surfaceIndex || cells[current] == .occupied { break }
+            if current == surfaceIndex { break }
+            if cells[current] == .occupied {
+                let exit = min(next.x, min(next.y, next.z))
+                let beyond = direction * max(0, 1 - exit)
+                guard let timestamp, timestamp.isFinite,
+                      beyond.x * beyond.x + beyond.y * beyond.y + beyond.z * beyond.z >= 0.04,
+                      confirmCrossing(current, timestamp: timestamp, meshes: meshes) else { break }
+            }
             if cells[current] == nil {
                 cells[current] = .free
                 freeCount += 1
@@ -345,12 +360,33 @@ public struct ScanOccupancyGrid: Sendable {
     }
 
     public mutating func reset() {
+        crossings.removeAll(keepingCapacity: true)
         cells.removeAll(keepingCapacity: true)
         freeCount = 0
         occupiedCount = 0
     }
 
+    private mutating func confirmCrossing(_ index: VoxelIndex, timestamp: Double,
+                                          meshes: [CollisionMesh]) -> Bool {
+        var proof = crossings[index] ?? Crossing(first: timestamp, last: -.infinity, count: 0)
+        guard timestamp > proof.last else { return false }
+        proof.last = timestamp
+        proof.count += 1
+        crossings[index] = proof
+        guard proof.count >= 3, timestamp - proof.first >= 0.5 else { return false }
+        crossings[index] = nil
+        let p = center(of: index)
+        // The circumscribed sphere protects triangle interiors, not just mesh vertices.
+        guard ArenaCollision.canMove(from: p, to: p, radius: resolution * Float(3).squareRoot() / 2,
+                                     margin: 0, meshes: meshes, grid: self) else { return false }
+        cells[index] = .free
+        occupiedCount -= 1
+        freeCount += 1
+        return true
+    }
+
     private mutating func markOccupied(_ index: VoxelIndex) {
+        crossings[index] = nil
         if cells[index] == .occupied { return }
         if cells[index] == .free { freeCount -= 1 }
         cells[index] = .occupied
