@@ -725,9 +725,11 @@ final class PracticeSession {
                 distance = distances[index / fan.count]
             }
             #if DEBUG && targetEnvironment(simulator)
-            if movingShotTest, let room {
+            // The registration tests require a fixed range even if a slow
+            // simulator frame advances the search to the next stage.
+            if let room, movingShotTest || ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
                 direction = [0,0,-1]
-                distance = 3.5
+                distance = movingShotTest ? 3.5 : 3
                 room.aimForTest(at: camera + direction * distance)
             }
             #endif
