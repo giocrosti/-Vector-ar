@@ -77,6 +77,7 @@ public enum Ballistics {
         public private(set) var offset = SIMD2<Float>.zero
         public private(set) var spread: Float = 0
         private var elapsed: Float = 0
+        private var peakSpread: Float = 0
         private var seed: UInt64
 
         public init(seed: UInt64 = 0x564543544f52) { self.seed = seed }
@@ -89,7 +90,7 @@ public enum Ballistics {
         public mutating func update(dt: Float, spec: WeaponSpec) {
             guard dt > 0 && dt.isFinite else { return }
             elapsed += dt
-            spread = max(0, spread - dt * spec.spreadCap / spec.spreadRecovery)
+            spread = peakSpread * max(0, 1 - elapsed / spec.spreadRecovery)
             let reduction = min(1, dt / spec.recovery)
             offset *= 1 - reduction
             if elapsed >= spec.recovery { offset = .zero }
@@ -105,6 +106,7 @@ public enum Ballistics {
             offset += SIMD2(horizontal, spec.recoil) * scale
             offset = simd_clamp(offset, SIMD2(-limit, 0), SIMD2(repeating: limit))
             spread = min(spec.spreadCap, spread + spec.growth * scale)
+            peakSpread = spread
             elapsed = 0
             return SIMD2(cos(phase), sin(phase)) * radius
         }

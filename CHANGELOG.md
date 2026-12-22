@@ -1,5 +1,9 @@
 # Changelog
 
+## Fase 5 · Bilanciamento
+
+Scafo e scudo regolabili, boss ×1,5. Tabella calcolata per le 32 coppie arma e drone, test contro i danni di partita e misure dei tempi con quattro droni durante il fuoco automatico. La dispersione cresce anche alla cadenza effettiva.
+
 ## Fase 4 · Otto armi
 
 Due pistole, quattro automatiche e due laser. Aggiunti doppio equipaggiamento, rinculo deterministico, ricarica tattica, audio stereo, aptica e modelli USDZ con ripiego procedurale. Migrazione dei salvataggi 0.12.3.

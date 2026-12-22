@@ -47,12 +47,13 @@ public struct MatchDrone: Sendable, Equatable {
     fileprivate init(id: Int, kind: DroneKind, isBoss: Bool, difficulty: Difficulty, wave: Int, tuning: GameplayTuning) {
         let profile = kind.configuration
         let progression = 1 + Float(min(wave - 1, 25)) * 0.06
-        let bossMultiplier: Float = isBoss ? 1.8 : 1
+        let bossMultiplier: Float = isBoss ? tuning[.bossStrength] : 1
+        let vitals = tuning.vitals(kind)
         self.id = id
         self.kind = kind
         self.isBoss = isBoss
-        maxHealth = profile.health * difficulty.healthMultiplier * progression * bossMultiplier
-        maxShield = profile.shield * difficulty.healthMultiplier * progression * bossMultiplier
+        maxHealth = vitals.health * difficulty.healthMultiplier * progression * bossMultiplier
+        maxShield = vitals.shield * difficulty.healthMultiplier * progression * bossMultiplier
         health = maxHealth
         shield = maxShield
         radius = profile.radius

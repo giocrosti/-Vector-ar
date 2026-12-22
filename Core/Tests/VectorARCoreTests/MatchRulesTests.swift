@@ -286,8 +286,8 @@ final class MatchRulesTests: XCTestCase {
         XCTAssertTrue(match.fire())
         let ray = ShotImpact(targetID: sentinel.id, damage: 14, distance: 1)
         XCTAssertEqual(match.resolveShot(.hit, impacts: [ray, ray]), .hit)
-        XCTAssertEqual(match.drone(id: sentinel.id)?.shield, 0)
-        XCTAssertEqual(match.drone(id: sentinel.id)?.health, 87)
+        XCTAssertEqual(match.drone(id: sentinel.id)?.shield, 2)
+        XCTAssertEqual(match.drone(id: sentinel.id)?.health, 90)
     }
 
     func testWeaponProfilesAndCustomTuning() throws {
@@ -314,7 +314,7 @@ final class MatchRulesTests: XCTestCase {
         XCTAssertEqual(match.ammoRemaining, 2)
         XCTAssertEqual(match.cooldownRemaining, 0.1, accuracy: 0.0001)
         XCTAssertEqual(match.resolveShot(.hit, targetID: scout.id, distance: 5), .hit)
-        XCTAssertEqual(match.drone(id: scout.id)?.health, 25)
+        XCTAssertEqual(match.drone(id: scout.id)?.health, 20)
     }
 
     func testMultiTargetImpactsCountOneShotAndOneHit() throws {
@@ -327,7 +327,7 @@ final class MatchRulesTests: XCTestCase {
         let impacts = Array(repeating: firstRay, count: 5) + [secondRay, secondRay]
         XCTAssertEqual(match.resolveShot(.hit, impacts: impacts), .destroyed)
         XCTAssertNil(match.drone(id: first.id))
-        XCTAssertEqual(match.drone(id: second.id)?.health, 37)
+        XCTAssertEqual(match.drone(id: second.id)?.health, 32)
         XCTAssertEqual(match.stats.shots, 1)
         XCTAssertEqual(match.stats.hits, 1)
         XCTAssertEqual(match.stats.combo, 1)

@@ -46,9 +46,11 @@ public struct WeaponSpec: Sendable, Equatable {
     public var damageFalloffStart: Float
     public var range: Float
     public var minimumDamage: Float
-    public var penetration: Int = 1
+    var penetrationCount: Float = 1
+    public var penetration: Int { Int(penetrationCount.rounded()) }
     public var shieldMultiplier: Float = 1
-    public var tracerInterval: Int
+    var tracerCount: Float
+    public var tracerInterval: Int { Int(tracerCount.rounded()) }
     public var chargeDuration: Float = 0
     public var heatPerShot: Float = 0
     public var heatRecoveryPerSecond: Float = 0
@@ -93,9 +95,9 @@ public struct WeaponSpec: Sendable, Equatable {
         damageFalloffStart = start
         range = end
         minimumDamage = minimum
-        tracerInterval = tracer
+        tracerCount = Float(tracer)
         self.push = push
-        if id == .lxc { penetration = 2; shieldMultiplier = 1.5; chargeDuration = 0.6 }
+        if id == .lxc { penetrationCount = 2; shieldMultiplier = 1.5; chargeDuration = 0.6 }
         if id == .lx1 { heatPerShot = 13; heatRecoveryPerSecond = 26 }
     }
 
@@ -112,9 +114,12 @@ public struct WeaponSpec: Sendable, Equatable {
 }
 
 public enum WeaponControl: String, CaseIterable, Sendable {
+    case penetrationCount, tracerCount
     case tacticalReload, reloadDuration, dispersionDegrees, aimedSpread, growth, spreadCap, spreadRecovery, recoil, drift, adsReduction, recovery, damageFalloffStart, range, minimumDamage, push, shieldMultiplier, chargeDuration, heatPerShot, heatRecoveryPerSecond
     public var spec: (path: WritableKeyPath<WeaponSpec, Float>, title: String, range: ClosedRange<Float>, step: Float) {
         switch self {
+        case .penetrationCount: (\.penetrationCount, "Bersagli attraversabili", 1...4, 1)
+        case .tracerCount: (\.tracerCount, "Tracciante ogni N colpi (0 disattiva)", 0...10, 1)
         case .tacticalReload: (\.tacticalReload, "Ricarica tattica (s)", 0.5...4, 0.1)
         case .reloadDuration: (\.reloadDuration, "Ricarica a vuoto (s)", 0.5...5, 0.1)
         case .dispersionDegrees: (\.dispersionDegrees, "Dispersione anca (°)", 0...5, 0.1)
@@ -139,6 +144,7 @@ public enum WeaponControl: String, CaseIterable, Sendable {
 
     public func applies(to kind: WeaponKind) -> Bool {
         switch self {
+        case .tracerCount: kind.configuration.round == .hitscan
         case .chargeDuration: kind == .lxc
         case .heatPerShot, .heatRecoveryPerSecond: kind == .lx1
         case .dispersionDegrees, .aimedSpread, .growth, .spreadCap, .spreadRecovery: kind.configuration.round != .beam

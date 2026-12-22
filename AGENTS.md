@@ -80,3 +80,5 @@ Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orien
 - Fase 3. La vita visiva comprende scudo e scafo. Numeri e barre derivano dalle differenze effettive prima e dopo il tiro. Il contraccolpo passa dalla verifica geometrica e la caduta conserva il modello senza bersaglio attivo.
 
 - Fase 4. WeaponSpec definisce le otto armi. MatchRules conserva caricatori e calore al cambio. Il rinculo modifica reticolo e tiro, senza ruotare la camera. Preferenze, storico e tarature migrano pulse → lx1, nova → lxc, flux → smg9 e arc → ak762.
+
+- Fase 5. Tabella e partita condividono scafo e scudo tramite GameplayTuning. La tabella assume danno pieno in Normale alla prima ondata. Il confronto delle prestazioni usa solo frame con quattro droni e fuoco automatico.

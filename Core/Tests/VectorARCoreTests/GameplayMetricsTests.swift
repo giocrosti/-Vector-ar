@@ -2,6 +2,17 @@ import XCTest
 @testable import VectorARCore
 
 final class GameplayMetricsTests: XCTestCase {
+    func testBurstFramesAreSeparatedFromOrdinaryFrames() {
+        var metrics = GameplayMetrics()
+        metrics.recordSimulation(milliseconds: 100)
+        metrics.recordSimulation(milliseconds: .nan, fourDronesFiring: true)
+        for i in 1...100 { metrics.recordSimulation(milliseconds: Double(i), fourDronesFiring: true) }
+        XCTAssertEqual(metrics.automaticFrames, 100)
+        XCTAssertEqual(metrics.fourDroneAutomatic.p50, 50)
+        XCTAssertEqual(metrics.fourDroneAutomatic.p95, 95)
+        XCTAssertEqual(metrics.simulation.p95, 96)
+    }
+
     func testNearestBlockGapAndHiddenPrecedence() throws {
         var metrics = GameplayMetrics()
         var probe = GameplayMetrics.ShotProbe()
@@ -38,7 +49,7 @@ final class GameplayMetricsTests: XCTestCase {
             let before = match.drones
             match.update(deltaTime: 1)
             XCTAssertTrue(match.fire())
-            let impact = ShotImpact(targetID: sentinel.id, damage: index == 2 ? 150 : 7, distance: 2)
+            let impact = ShotImpact(targetID: sentinel.id, damage: index == 2 ? 150 : 10, distance: 2)
             let result = try XCTUnwrap(match.resolveShot(.hit, impacts: [impact, impact]))
             XCTAssertEqual(metrics.recordShot(result, number: index + 1, probe: .init(),
                                                before: before, after: match.drones), expected)

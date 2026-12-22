@@ -69,13 +69,13 @@ public enum DroneKind: String, CaseIterable, Codable, Sendable {
     public var configuration: DroneConfiguration {
         switch self {
         case .scout:
-            DroneConfiguration(health: 65, shield: 0, radius: 0.20, speed: 1, attackDamage: 6, score: 100)
+            DroneConfiguration(health: TuningControl.scoutHealth.spec.initial, shield: TuningControl.scoutShield.spec.initial, radius: 0.20, speed: 1, attackDamage: 6, score: 100)
         case .sentinel:
-            DroneConfiguration(health: 100, shield: 15, radius: 0.25, speed: 0.82, attackDamage: 10, score: 150)
+            DroneConfiguration(health: TuningControl.sentinelHealth.spec.initial, shield: TuningControl.sentinelShield.spec.initial, radius: 0.25, speed: 0.82, attackDamage: 10, score: 150)
         case .titan:
-            DroneConfiguration(health: 170, shield: 75, radius: 0.33, speed: 0.55, attackDamage: 16, score: 250)
+            DroneConfiguration(health: TuningControl.titanHealth.spec.initial, shield: TuningControl.titanShield.spec.initial, radius: 0.33, speed: 0.55, attackDamage: 16, score: 250)
         case .phantom:
-            DroneConfiguration(health: 80, shield: 10, radius: 0.22, speed: 1.2, attackDamage: 12, score: 200)
+            DroneConfiguration(health: TuningControl.phantomHealth.spec.initial, shield: TuningControl.phantomShield.spec.initial, radius: 0.22, speed: 1.2, attackDamage: 12, score: 200)
         }
     }
 }

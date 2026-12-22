@@ -125,6 +125,23 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
     public var recoilCap: Float { get { self[.recoilCap] } set { self[.recoilCap] = newValue } }
     public init() {}
 
+    func vitals(_ drone: DroneKind) -> (health: Float, shield: Float) {
+        switch drone {
+        case .scout: (self[.scoutHealth], self[.scoutShield])
+        case .sentinel: (self[.sentinelHealth], self[.sentinelShield])
+        case .titan: (self[.titanHealth], self[.titanShield])
+        case .phantom: (self[.phantomHealth], self[.phantomShield])
+        }
+    }
+
+    /// Normal difficulty, wave one, full damage and no boss multiplier.
+    public func hitsToKill(_ drone: DroneKind, with weapon: WeaponKind) -> Int {
+        let target = vitals(drone)
+        let gun = spec(weapon)
+        let effective = target.health + target.shield / gun.shieldMultiplier
+        return Int((effective / max(1, gun.damage)).rounded(.up))
+    }
+
     public func weapon(_ kind: WeaponKind) -> WeaponTuning {
         if let stored = weapons[kind.rawValue] { return stored }
         let spec = kind.configuration

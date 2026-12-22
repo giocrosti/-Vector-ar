@@ -481,6 +481,8 @@ final class PracticeSession {
         let forward = -SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
         let previous = previousPlayerPosition ?? camera
         let dt = Float(SimulationClock.step)
+        let measuringBurst = drones.count == 4 && fireHeld && rules.spec.mode == .auto &&
+            !rules.burstMode && rules.reloadRemaining == 0 && rules.switchRemaining == 0
         for index in 0..<steps {
             let from = previous + (camera - previous) * (Float(index) / Float(steps))
             let to = previous + (camera - previous) * (Float(index + 1) / Float(steps))
@@ -525,7 +527,7 @@ final class PracticeSession {
         }
         previousPlayerPosition = camera
         let rendered = ProcessInfo.processInfo.systemUptime
-        metrics.recordSimulation(milliseconds: (rendered - started) * 1000)
+        metrics.recordSimulation(milliseconds: (rendered - started) * 1000, fourDronesFiring: measuringBurst)
         rig.update(deltaTime: dt * Float(steps), aiming: aiming, reloadProgress: rules.reloadProgress,
                    reloading: rules.reloadRemaining > 0, switching: rules.switchProgress)
         updatePickup(view: view, camera: camera, forward: forward, world: world)

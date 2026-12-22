@@ -61,6 +61,9 @@ public struct GameplayMetrics: Encodable, Sendable {
         record(outcome.rawValue)
         return outcome
     }
+    private var automaticSamples: [Double] = []
+    public var fourDroneAutomatic: Timing { timing(automaticSamples) }
+    public var automaticFrames: Int { automaticSamples.count }
     private var simulationSamples: [Double] = []
     private var renderingSamples: [Double] = []
     private static let sampleLimit = 1024
@@ -71,7 +74,8 @@ public struct GameplayMetrics: Encodable, Sendable {
         counters[cause, default: 0] += 1
     }
 
-    public mutating func recordSimulation(milliseconds: Double) {
+    public mutating func recordSimulation(milliseconds: Double, fourDronesFiring: Bool = false) {
+        if fourDronesFiring { Self.append(milliseconds, to: &automaticSamples) }
         Self.append(milliseconds, to: &simulationSamples)
     }
 
@@ -97,11 +101,13 @@ public struct GameplayMetrics: Encodable, Sendable {
         return Timing(p50: percentile(0.50), p95: percentile(0.95))
     }
 
-    private enum CodingKeys: String, CodingKey { case counters, simulation, rendering, blockedShots }
+    private enum CodingKeys: String, CodingKey { case counters, simulation, rendering, blockedShots, fourDroneAutomatic, automaticFrames }
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(counters, forKey: .counters)
         try container.encode(blockedShots, forKey: .blockedShots)
+        try container.encode(fourDroneAutomatic, forKey: .fourDroneAutomatic)
+        try container.encode(automaticFrames, forKey: .automaticFrames)
         try container.encode(simulation, forKey: .simulation)
         try container.encode(rendering, forKey: .rendering)
     }

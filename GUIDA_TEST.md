@@ -1,5 +1,14 @@
 # Guida ai test
 
+## Fase 5 · Accettazione su iPhone
+
+- [ ] In orizzontale a sinistra e a destra, bersaglio fermo a 3 m, almeno 9 centri su 10. Confronta reticolo e diagnostica. Per il test automatico mobile servono almeno 12 centri su 20 a 3,5 m.
+- [ ] Riprendi ad alta frequenza flash, scintille e barra. Controlla che conferma audio e visiva inizino entro un frame. Con effetti ridotti controlla barra e flash sostitutivi.
+- [ ] Distingui scudo, scafo e colpo fermato dal muro. Mantieni il mirino sullo Scout e verifica che resti quasi sempre in vista. Segui un Phantom durante la mimetizzazione. Controlla la pausa in carica.
+- [ ] Verifica vibrazioni, rinculo compensato abbassando il telefono, ricarica tattica e a vuoto come indicato nella fase 4.
+- [ ] In Taratura confronta Scout, Sentinel, Titan e Phantom con P9 (3, 6, 15, 4), SMG-9 (5, 10, 25, 7) e AK-762 (3, 5, 14, 4). A danno pieno la PDW-57 impiega 30 colpi per il Titan.
+- [ ] Per le prestazioni usa lo stesso iPhone, stanza, profilo, temperatura e cadenza. In Sopravvivenza dalla seconda ondata mantieni quattro droni e spara a raffica a lato. Esporta la diagnostica dopo almeno 120 frame di fuoco automatico. Confronta due versioni dotate della stessa strumentazione con `python Scripts/compare_performance.py prima.json dopo.json`. Il comando segnala aumenti superiori al 15% della mediana o del 95° percentile. Per misurare la regressione rispetto alla versione precedente occorre applicare anche alla base il solo campionamento dei frame equivalenti. Il JSON storico aggregato non è confrontabile.
+
 ## Fase 4 · Armi su iPhone
 
 - Prova le otto armi in orizzontale. Con P9 e M45 mantieni il dito premuto e verifica un solo colpo. Con AR-556 passa da automatico a raffica e conta tre colpi. Con LX-C interrompi la carica e poi completala contro due droni allineati.

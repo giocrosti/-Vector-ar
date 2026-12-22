@@ -50,6 +50,7 @@ struct TuningPanel: View {
 
     var body: some View {
         Form {
+            WeaponBalanceSection(tuning: store.tuning)
             Section("Movimento dei droni") {
                 slider("Velocità", value: binding(\.droneSpeedMultiplier), in: GameplayTuning.movementMultiplierRange, step: 0.05, unit: "×")
                 slider("Accelerazione", value: binding(\.droneAccelerationMultiplier), in: GameplayTuning.movementMultiplierRange, step: 0.05, unit: "×")

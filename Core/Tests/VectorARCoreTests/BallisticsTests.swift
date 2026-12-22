@@ -71,6 +71,19 @@ final class BallisticsTests: XCTestCase {
         XCTAssertEqual(blocked.registration, "surface")
     }
 
+    func testDispersionBuildsAtActualAutomaticCadence() {
+        for kind in WeaponKind.allCases where kind.primary {
+            let gun = kind.configuration
+            var pattern = Ballistics.Pattern()
+            XCTAssertEqual(pattern.shot(spec: gun, aiming: false, limit: 10), .zero)
+            pattern.update(dt: 1 / gun.shotsPerSecond, spec: gun)
+            XCTAssertNotEqual(pattern.shot(spec: gun, aiming: false, limit: 10), .zero)
+            XCTAssertGreaterThan(pattern.spread, gun.growth)
+            pattern.update(dt: gun.spreadRecovery, spec: gun)
+            XCTAssertEqual(pattern.spread, 0)
+        }
+    }
+
     func testSeededRecoilSpreadAndRecovery() {
         let spec = WeaponKind.ak762.configuration
         var first = Ballistics.Pattern(seed: 47)

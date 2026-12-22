@@ -57,8 +57,26 @@ public enum TuningControl: String, Sendable, CaseIterable {
     case minimumSparks
     case swapDuration
     case recoilCap
+    case scoutHealth
+    case scoutShield
+    case sentinelHealth
+    case sentinelShield
+    case titanHealth
+    case titanShield
+    case phantomHealth
+    case phantomShield
+    case bossStrength
     public var spec: (group: String, title: String, initial: Float, range: ClosedRange<Float>, step: Float) {
         switch self {
+        case .scoutHealth: ("Resistenza", "Scafo Scout", 60, 5...500, 5)
+        case .scoutShield: ("Resistenza", "Scudo Scout", 0, 0...250, 5)
+        case .sentinelHealth: ("Resistenza", "Scafo Sentinel", 90, 5...500, 5)
+        case .sentinelShield: ("Resistenza", "Scudo Sentinel", 30, 0...250, 5)
+        case .titanHealth: ("Resistenza", "Scafo Titan", 220, 5...500, 5)
+        case .titanShield: ("Resistenza", "Scudo Titan", 100, 0...250, 5)
+        case .phantomHealth: ("Resistenza", "Scafo Phantom", 70, 5...500, 5)
+        case .phantomShield: ("Resistenza", "Scudo Phantom", 15, 0...250, 5)
+        case .bossStrength: ("Resistenza", "Vita boss ×", 1.5, 1...3, 0.1)
         case .swapDuration: ("Equipaggiamento", "Cambio arma (s)", 0.5, 0.4...0.6, 0.05)
         case .recoilCap: ("Equipaggiamento", "Limite rinculo (°)", 10, 5...15, 1)
         case .barDuration: ("Danni visibili", "Barre dopo impatto (s)", 2.5, 1...5, 0.05)
