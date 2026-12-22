@@ -2,7 +2,7 @@
 
 ## Verifica della fase 2
 
-Il processo 50888377417 è stato annullato al limite di 30 minuti. Verifiche cumulative nelle fasi successive, limite portato a 50 minuti.
+Il processo 50888377417 è stato annullato al limite di 30 minuti. Limite portato a 50 minuti. Verifiche cumulative 50998169638, 50998840939 e 51000042367 superate. Il simulatore continua a registrare i colpi tramite sfera di riserva. Verificare su iPhone la ripartizione tra trigger e sfera.
 
 - [Prima misura statica](https://github.com/giocrosti/-Vector-ar/actions/runs/50877618844) con Pulse a 3 m sul simulatore, 0/10 e scafo al 100%. Fallita anche la chiusura dell’app prima di testSetupAndScanner. La verifica successiva distingue i contatti trigger dalle intersezioni geometriche di recupero.
 
