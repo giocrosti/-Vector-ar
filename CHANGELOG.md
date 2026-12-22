@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 · Build 20 per iPhone
+
+Revisione del combattimento single player, fasi 0–5. Supporto da iOS 18. Firma personale richiesta.
+
 ## Fase 5 · Bilanciamento
 
 Scafo e scudo regolabili, boss ×1,5. Tabella calcolata per le 32 coppie arma e drone, test contro i danni di partita e misure dei tempi con quattro droni durante il fuoco automatico. La dispersione cresce anche alla cadenza effettiva.

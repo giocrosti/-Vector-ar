@@ -2,13 +2,15 @@
 
 Videogioco iOS originale di laser tag in realtà aumentata, progettato per iPhone 15 Pro e gli altri iPhone con LiDAR compatibili.
 
+[Scarica VECTOR AR 0.13.0 per iPhone](https://github.com/giocrosti/-Vector-ar/releases/download/v0.13.0/VectorAR-0.13.0.ipa) · [Installazione con AltStore](INSTALLAZIONE_IPHONE.md) · [Riprendi lo sviluppo su un altro computer](RIPRESA_PROGETTO.md)
+
 ## Stato attuale
 
 **Gioca** avvia Sopravvivenza direttamente in orizzontale. Il LiDAR aggiorna la mappa durante la partita. In **Personalizza partita** puoi scegliere le altre modalità e preparare manualmente l’arena.
 
-**Personalizza partita → Stanza virtuale** avvia la stessa modalità senza fotocamera. Trascina un dito per mirare e due per spostarti. Su iPhone puoi anche ruotare il telefono. La CI con test UI genera l’archivio **VectorAR-screenshots**. Per l’IPA temporaneo consulta [lo stato delle build](PROJECT_STATUS.md). Il multiplayer è rinviato.
+**Personalizza partita → Stanza virtuale** avvia la stessa modalità senza fotocamera. Trascina un dito per mirare e due per spostarti. Su iPhone puoi anche ruotare il telefono. Con test UI e pubblicazione autorizzata, la CI genera l’archivio **VectorAR-screenshots**. Per l’IPA temporaneo consulta [lo stato delle build](PROJECT_STATUS.md). Il multiplayer è rinviato.
 
-La versione comprende Allenamento, Sopravvivenza, Time Attack, quattro droni e blaster, scansione LiDAR, navigazione e collisioni, bonus, statistiche, effetti, audio spaziale, aptica, profili prestazionali e diagnostica. Per le limitazioni hardware e le prove necessarie consulta [PROJECT_STATUS.md](PROJECT_STATUS.md).
+La versione comprende Allenamento, Sopravvivenza, Time Attack, quattro tipi di drone e otto armi, scansione LiDAR, navigazione e collisioni, bonus, statistiche, effetti, audio spaziale, aptica, profili prestazionali e diagnostica. Per le limitazioni hardware e le prove necessarie consulta [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Ottenere l'IPA da Windows
 
