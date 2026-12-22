@@ -1,5 +1,13 @@
 # Problemi noti e verifiche aperte
 
+## 0.13.1 · Copertura reale da verificare
+
+Il primo [test UI](https://github.com/giocrosti/-Vector-ar/actions/runs/51009546427) si è fermato a 3/3 dopo il quarto tocco sintetico. Lo stato era pronto e il contatore era rimasto a tre spari. Il test ora usa una pressione di 0,18 s per attraversare più frame del gesto di tiro, senza ripetere gli input o cambiare le soglie. Dopo un annullamento per indisponibilità del runner macOS, la [verifica completa](https://github.com/giocrosti/-Vector-ar/actions/runs/51015587971) ha superato tutti i test. Verificare anche i tocchi rapidi su iPhone.
+
+Nella 0.13.0 un mobile poteva lasciare visibile il drone e consentire la prosecuzione di una raffica. L’occlusione di RealityKit era già abilitata. Il direttore controllava la linea di vista soltanto prima della carica. Mancava una verifica diretta della profondità in attesa della mesh. La causa esatta della mancata occlusione sul dispositivo richiede una prova reale.
+
+Controllare soprattutto schienali bassi e bordi sottili. Se né la mesh né la profondità affidabile rilevano una superficie, il gioco non può dedurre che ci sia una copertura. Verificare anche la fluidità con quattro droni e il recupero del tracking.
+
 ## Verifica della fase 2
 
 Il processo 50888377417 è stato annullato al limite di 30 minuti. Limite portato a 50 minuti. Verifiche cumulative 50998169638, 50998840939 e 51000042367 superate. Il simulatore continua a registrare i colpi tramite sfera di riserva. Verificare su iPhone la ripartizione tra trigger e sfera.

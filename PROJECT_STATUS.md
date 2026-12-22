@@ -1,5 +1,9 @@
 # Stato del progetto
 
+## 0.13.1 · Build 21, sorgenti su main
+
+Coperture con mesh e profondità LiDAR, interruzione del fuoco, manovra laterale e controllo dei colpi in entrambe le direzioni. [CI completa](https://github.com/giocrosti/-Vector-ar/actions/runs/51015587971) su `1713302` superata con 127 test Core, 7 UI, 10 Python e build arm64. Tiro simulato 10/10 statico e 20/20 in movimento. Dopo un tocco sintetico perso il test usa una pressione di 0,18 s. Ancora da provare su iPhone con [divano e mobili](GUIDA_TEST.md), inclusi i tocchi rapidi e la fluidità. Nessun nuovo IPA pubblicato.
+
 ## Revisione single player
 
 - [Fase 0](https://github.com/giocrosti/-Vector-ar/actions/runs/50882219807) e [fase 1](https://github.com/giocrosti/-Vector-ar/actions/runs/50887689980) verificate. In fase 1 superati 103 test Core e 7 UI, 10/10 sul bersaglio statico e 20/20 sullo Scout con mira automatizzata. Sul simulatore tutti i contatti derivano dalla verifica geometrica di riserva.

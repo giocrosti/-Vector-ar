@@ -82,3 +82,7 @@ Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orien
 - Fase 4. WeaponSpec definisce le otto armi. MatchRules conserva caricatori e calore al cambio. Il rinculo modifica reticolo e tiro, senza ruotare la camera. Preferenze, storico e tarature migrano pulse → lx1, nova → lxc, flux → smg9 e arc → ak762.
 
 - Fase 5. Tabella e partita condividono scafo e scudo tramite GameplayTuning. La tabella assume danno pieno in Normale alla prima ondata. Il confronto delle prestazioni usa solo frame con quattro droni e fuoco automatico.
+
+## Copertura LiDAR · 0.13.1
+
+La mesh RealityKit resta attiva. In AR, DepthCoverFrame legge una sola volta per timestamp profondità e confidenza nel riferimento nativo della camera. CoverDepth usa una mediana locale e converte la profondità assiale in distanza lungo il raggio. Per la vista e i colpi del giocatore prevale la superficie più vicina. La hitbox ingrandita e la tolleranza non superano una copertura davanti al volume visivo. La perdita di vista del centro interrompe la carica o la raffica anche quando resta visibile un bordo. DroneCoverMask integra la mesh con geometria locale di sola occlusione, senza collider. La profondità non modifica griglia, sicurezza o collisioni di movimento. La stanza virtuale continua a usare le query della scena senza dati AR.

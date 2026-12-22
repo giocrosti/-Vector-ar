@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1 · Build 21 in sviluppo
+
+- Il gioco combina la mesh con la profondità LiDAR corrente per nascondere i droni dietro i mobili, anche parzialmente. Modello e indicatori spariscono dietro una copertura completa.
+- La perdita di vista interrompe la carica e le raffiche. Il drone prova un settore laterale con i controlli di movimento abituali.
+- La parte allargata del bersaglio non consente di sparare attraverso la copertura. I proiettili nemici verificano anche le superfici rivolte verso il giocatore e la copertura prima di applicare il danno.
+
 ## 0.13.0 · Build 20 per iPhone
 
 Revisione del combattimento single player, fasi 0–5. Supporto da iOS 18. Firma personale richiesta.
