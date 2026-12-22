@@ -33,6 +33,19 @@ final class BallisticsTests: XCTestCase {
         XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .lx1, aiming: true))
     }
 
+    func testCoverStopsExpandedHitboxAndToleranceButAllowsExposedTarget() {
+        var probe = GameplayMetrics.ShotProbe()
+        let target = Ballistics.Target(id: 1, center: [0,0,-3], radius: 0.2)
+        for cast in [[Int: Float](), [1: Float(2.7)]] {
+            for surface: Float in [2.65, 2.75, 2.85] {
+                let contact = Ballistics.contact(origin: .zero, direction: forward, range: 30,
+                    targets: [target], castDistances: cast, surface: surface, tuning: GameplayTuning(),
+                    solidCover: true, probe: &probe)
+                XCTAssertEqual(contact.targetID, surface > 2.8 ? 1 : nil)
+            }
+        }
+    }
+
     func testSweepUsesScaledRadiusAndSurfaceTolerance() throws {
         var tuning = GameplayTuning()
         tuning.hitboxScale = 1.25

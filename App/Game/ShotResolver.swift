@@ -54,7 +54,7 @@ struct ShotResolver {
 
     func contact(origin: SIMD3<Float>, direction: SIMD3<Float>, range: Float,
                  probe: inout GameplayMetrics.ShotProbe, excluding: Set<Int> = []) -> Ballistics.Contact {
-        let surface = world.raycast(origin: origin, direction: direction, length: range)
+        let surface = world.cameraSurface(origin: origin, direction: direction, length: range)
         let identity = simd_quatf(angle: 0, axis: [0, 1, 0])
         let hits = scene.convexCast(convexShape: bullet, fromPosition: origin, fromOrientation: identity,
             toPosition: origin + direction * range, toOrientation: identity, query: .all,
@@ -65,7 +65,7 @@ struct ShotResolver {
             distances[id] = min(distances[id] ?? .infinity, hit.distance)
         }
         return Ballistics.contact(origin: origin, direction: direction, range: range,
-            targets: excluding.isEmpty ? targets : targets.filter { !excluding.contains($0.id) }, castDistances: distances, surface: surface, tuning: tuning, probe: &probe)
+            targets: excluding.isEmpty ? targets : targets.filter { !excluding.contains($0.id) }, castDistances: distances, surface: surface, tuning: tuning, solidCover: true, probe: &probe)
     }
 
     func aimDirection(origin: SIMD3<Float>, forward: SIMD3<Float>, weapon: WeaponKind,
@@ -83,7 +83,7 @@ struct ShotResolver {
             guard simd_length(offset) <= range,
                   let angle = Ballistics.assistAngle(to: offset, forward: forward,
                     tuning: tuning, weapon: weapon, aiming: aiming), angle < best,
-                  world.clear(origin, target.center) else { continue }
+                  world.unobstructed(from: origin, to: target.center) else { continue }
             best = angle
             direction = simd_normalize(offset)
         }

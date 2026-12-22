@@ -29,7 +29,33 @@ final class ActiveDrone {
     var wasStopped = false
     var autonomy = DroneAutonomy()
     var isPlanning = false
-    var visible = true
+    private let coverMask = DroneCoverMask()
+    private(set) var visible = true
+    private(set) var hasSight = true
+
+    func updateCover(camera: SIMD3<Float>, world: any WorldQueries) {
+        hasSight = world.unobstructed(from: camera, to: position)
+        var exposed = hasSight
+        if !hasSight {
+            // A covered sensor cannot fire. An exposed wing can still be hit.
+            let delta = position - camera
+            let side = simd_cross(delta, SIMD3<Float>(0, 1, 0))
+            let right = simd_length_squared(side) > 0.000001 ? simd_normalize(side) : SIMD3<Float>(1,0,0)
+            let up = simd_normalize(simd_cross(right, delta))
+            for axis in [up, -up, right, -right] {
+                if world.unobstructed(from: camera, to: position + axis * radius) {
+                    exposed = true
+                    break
+                }
+            }
+        }
+        coverMask.update(depth: exposed ? (world as? ARWorldQueries)?.depth : nil,
+                         center: position, radius: radius, parent: anchor)
+        if visible != exposed {
+            visible = exposed
+            anchor.isEnabled = exposed
+        }
+    }
     var attackDeadline: Double?
     private var warningStart = 0.0
     private let warning = ModelEntity(mesh: .generateSphere(radius: 0.032), materials: [UnlitMaterial(color: .systemOrange)])

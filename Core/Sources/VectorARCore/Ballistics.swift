@@ -26,7 +26,7 @@ public enum Ballistics {
     /// A target may touch a real surface within the configured distance tolerance.
     public static func contact(origin: SIMD3<Float>, direction: SIMD3<Float>, range: Float,
                                targets: [Target], castDistances: [Int: Float],
-                               surface: Float?, tuning: GameplayTuning,
+                               surface: Float?, tuning: GameplayTuning, solidCover: Bool = false,
                                probe: inout GameplayMetrics.ShotProbe) -> Contact {
         var best: Target?
         var bestDistance = Float.infinity
@@ -35,6 +35,13 @@ public enum Ballistics {
             let entry = ArenaCollision.raySphere(origin: origin, direction: direction, center: target.center,
                 radius: target.radius * tuning.hitboxScale + tuning.bulletRadius, maxDistance: range)
             if let entry { probe.observe(entry: entry, visible: target.visible, surface: surface) }
+            // The enlarged hitbox is for aiming only. It must not project
+            // through a foreground object that covers the real silhouette.
+            if solidCover, let surface {
+                let front = ArenaCollision.raySphere(origin: origin, direction: direction, center: target.center,
+                    radius: target.radius, maxDistance: range) ?? simd_distance(origin, target.center)
+                guard front < surface else { continue }
+            }
             guard target.visible, let distance = castDistances[target.id] ?? entry,
                   distance.isFinite, distance >= 0, distance <= range,
                   surface.map({ distance <= $0 + tuning.meshTolerance }) ?? true,

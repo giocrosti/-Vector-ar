@@ -1,3 +1,4 @@
+import ARKit
 import RealityKit
 import simd
 import VectorARCore
@@ -5,11 +6,22 @@ import VectorARCore
 @MainActor
 protocol WorldQueries: AnyObject {
     func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>, length: Float) -> Float?
+    func cameraSurface(origin: SIMD3<Float>, direction: SIMD3<Float>, length: Float) -> Float?
     func blocked(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float) -> Bool
     func floorHeight(below point: SIMD3<Float>) -> Float?
 }
 
 extension WorldQueries {
+    func cameraSurface(origin: SIMD3<Float>, direction: SIMD3<Float>, length: Float) -> Float? {
+        raycast(origin: origin, direction: direction, length: length)
+    }
+
+    func unobstructed(from camera: SIMD3<Float>, to point: SIMD3<Float>) -> Bool {
+        let delta = point - camera
+        let length = simd_length(delta)
+        return length < 0.001 || cameraSurface(origin: camera, direction: delta / length, length: length) == nil
+    }
+
     func overlaps(_ point: SIMD3<Float>, radius: Float) -> Bool {
         blocked(from: point, to: point + SIMD3(0, 0.001, 0), radius: radius)
     }
@@ -27,6 +39,21 @@ extension WorldQueries {
 
 @MainActor
 final class ARWorldQueries: WorldQueries {
+    private(set) var cameraPosition: SIMD3<Float>?
+    private(set) var depth: DepthCoverFrame?
+
+    func refresh(_ frame: ARFrame?) {
+        guard let frame else { depth = nil; cameraPosition = nil; return }
+        let c = frame.camera.transform.columns.3
+        cameraPosition = SIMD3(c.x, c.y, c.z)
+        if depth?.timestamp != frame.timestamp { depth = DepthCoverFrame(frame) }
+    }
+
+    func cameraSurface(origin: SIMD3<Float>, direction: SIMD3<Float>, length: Float) -> Float? {
+        let mesh = raycast(origin: origin, direction: direction, length: length)
+        return CoverDepth.nearest(mesh: mesh, depth: depth?.range(direction), length: length)
+    }
+
     private let scene: RealityKit.Scene
     private var spheres: [Float: ShapeResource] = [:]
     private let identity = simd_quatf(angle: 0, axis: [0, 1, 0])

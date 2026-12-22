@@ -348,6 +348,7 @@ final class PracticeSession {
         #if DEBUG && targetEnvironment(simulator)
         aimMovingTest()
         #endif
+        (world as? ARWorldQueries)?.refresh(view.session.currentFrame)
         let transform = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
         let origin: SIMD3<Float>
         let forward: SIMD3<Float>
@@ -477,6 +478,7 @@ final class PracticeSession {
             return
         }
         blockedInput = false
+        (world as? ARWorldQueries)?.refresh(view.session.currentFrame)
         guard steps > 0 else { return }
         let forward = -SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
         let previous = previousPlayerPosition ?? camera
@@ -506,11 +508,11 @@ final class PracticeSession {
             cameraVelocity += ((to - from) / dt - cameraVelocity) * 0.16
             var inputs: [EnemyAttackInput] = []
             for drone in drones.values {
-                let clear = world.clear(drone.position, to)
-                simulate(drone, camera: to, dt: dt, world: world, line: clear)
+                simulate(drone, camera: to, dt: dt, world: world, line: drone.hasSight)
+                drone.updateCover(camera: to, world: world)
                 if !rules.attacksDisabled, let logical = rules.drone(id: drone.id) {
                     inputs.append(EnemyAttackInput(id: drone.id, kind: drone.kind, position: drone.position,
-                        radius: drone.radius, damage: logical.attackDamage, lineOfSight: clear,
+                        radius: drone.radius, damage: logical.attackDamage, lineOfSight: drone.hasSight,
                         visible: drone.visible, blinked: drone.justBlinked))
                 } else { drone.clearAttack() }
                 drone.justBlinked = false
@@ -643,7 +645,7 @@ final class PracticeSession {
         #endif
         for point in candidates {
             guard drones.values.allSatisfy({ simd_distance(point, $0.position) > radius + $0.radius + 0.2 }),
-                  world.clear(camera, point), !world.overlaps(point, radius: radius),
+                  world.unobstructed(from: camera, to: point), !world.overlaps(point, radius: radius),
                   let logical = rules.spawnDrone() else { continue }
             let drone = ActiveDrone(logical: logical, position: point, view: view, tuning: settings)
             arrival.show(in: view, at: point, phantom: kind == .phantom)
@@ -674,7 +676,7 @@ final class PracticeSession {
         }
         guard rules.speedMultiplier > 0 else { return }
         let intent = drone.steering.plan(deltaTime: dt, player: camera, floorHeight: drone.floor,
-            occupiedSlots: occupied, aimedAt: drone.id == aimedID, wasHit: wasHit, difficulty: rules.configuration.difficulty, attacking: director.isAttacking(drone.id))
+            occupiedSlots: occupied, aimedAt: drone.id == aimedID, wasHit: wasHit, difficulty: rules.configuration.difficulty, attacking: director.isAttacking(drone.id), lineOfSight: line)
         if intent.slotChanged || intent.recovering { drone.autonomy.route.removeAll() }
         if let pushed = drone.steering.hitStep(deltaTime: dt) {
             if !world.blocked(from: drone.position, to: pushed, radius: drone.radius),
@@ -688,7 +690,7 @@ final class PracticeSession {
             drone.wasStopped = false
             return
         }
-        if let blink = intent.blinkTarget, let view, inFieldOfView(blink, view: view), world.clear(camera, blink),
+        if line, let blink = intent.blinkTarget, let view, inFieldOfView(blink, view: view), world.unobstructed(from: camera, to: blink),
            !world.overlaps(blink, radius: drone.radius),
            drones.values.allSatisfy({ $0 === drone || simd_distance($0.position, blink) > $0.radius + drone.radius }) {
             arrival.blink(in: view, model: drone.model, from: drone.position, to: blink)

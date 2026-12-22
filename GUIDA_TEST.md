@@ -1,5 +1,13 @@
 # Guida ai test
 
+## Regressione copertura LiDAR single player su iPhone
+
+- [ ] Avvia Gioca senza scansione preventiva. Inquadra il mobile o divano e abbassati dietro lo schienale, mantenendo il tracking normale.
+- [ ] Sul bordo il mobile deve nascondere la parte coperta. Se il sensore centrale del drone è nascosto, verifica che non inizi una carica. Mira a una parte esposta e poi attraverso il mobile.
+- [ ] Dietro la copertura completa devono sparire modello, ombra, barra vita e indicatore. Nessun aggancio del reticolo. Il drone può tentare di aggirare il mobile rispettando gli ostacoli.
+- [ ] Riparati durante una carica, durante una raffica e con un colpo già in volo. Nessun danno attraverso il mobile. Riemergi e controlla che il drone debba ricaricare il tiro. Prova anche LX-C contro due bersagli separati dal mobile.
+- [ ] Ripeti da entrambi i lati in orizzontale, dopo una perdita di tracking e in profilo ridotto. Registra eventuali lampeggi, FPS e temperatura con quattro droni.
+
 ## Fase 5 · Accettazione su iPhone
 
 - [ ] In orizzontale a sinistra e a destra, bersaglio fermo a 3 m, almeno 9 centri su 10. Confronta reticolo e diagnostica. Per il test automatico mobile servono almeno 12 centri su 20 a 3,5 m.

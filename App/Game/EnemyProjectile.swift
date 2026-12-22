@@ -67,8 +67,17 @@ final class EnemyProjectile {
         guard let proposed = flight.nextPosition(deltaTime: deltaTime) else { return .expired }
         let length = simd_distance(start, proposed)
         guard length > 0.000001 else { return .expired }
-        let wall: Float? = world.raycast(origin: start, direction: direction, length: length)
+        // A reconstruction triangle can face the camera only. Test the
+        // reverse segment as well when the forward cast missed it.
+        var wall: Float? = world.raycast(origin: start, direction: direction, length: length)
             .flatMap { $0.isFinite && $0 >= 0 && $0 <= length ? $0 : nil }
+        if wall == nil, let reverse = world.raycast(origin: proposed, direction: -direction, length: length),
+           reverse >= 0, reverse <= length { wall = length - reverse }
+        if let depth = (world as? ARWorldQueries)?.depth {
+            let behind = depth.hides(start, margin: 0)
+            anchor.isEnabled = !behind
+            if behind && !depth.hides(proposed, margin: radius) { return .blocked }
+        } else { anchor.isEnabled = true }
         if wall == 0 { return .blocked }
         let fraction = min(1, (wall ?? length) / length)
         let next = start + (proposed - start) * fraction
@@ -76,6 +85,10 @@ final class EnemyProjectile {
         let playerEnd = playerFrom + (playerTo - playerFrom) * (fraction * durationFraction)
         if let contact = PlayerCapsule.contactFraction(from: start, to: next, projectileRadius: radius,
             playerFrom: playerFrom, playerTo: playerEnd), wall == nil || contact < 0.999999 {
+            // A capsule may protrude through a thin wall. Verify the last
+            // stretch to the camera before applying any damage.
+            let eye = (world as? ARWorldQueries)?.cameraPosition ?? playerTo
+            guard world.unobstructed(from: eye, to: start) else { return .blocked }
             let point = start + (next - start) * contact
             if point != start { _ = flight.advance(to: point) }
             updateVisual()
