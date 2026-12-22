@@ -110,6 +110,7 @@ final class PracticeSession {
     private let preferences = GamePreferences.shared
     private let onChange: @MainActor (PracticeSnapshot) -> Void
     private var state = PracticeSnapshot()
+    private var lastPublished: PracticeSnapshot?
     private var metrics = GameplayMetrics()
     private var frameCosts = FrameProfile.Costs()
     private var previousFrame: (start: Double, count: Int, thermal: String, wave: Int, fps: Int)?
@@ -245,6 +246,7 @@ final class PracticeSession {
         view = nil
         worker = nil
         state = PracticeSnapshot()
+        lastPublished = nil
         onChange(state)
     }
 
@@ -389,6 +391,9 @@ final class PracticeSession {
         let rotation = simd_quatf(transform)
         let shot = resolver.resolve(origin: origin, forward: aimedForward, spec: rules.spec, aiming: aiming,
             right: rotation.act([1,0,0]), up: rotation.act([0,1,0]), spread: rules.shotSpread)
+        updateReticleOffset(origin: origin, forward: aimedForward, view: view)
+        aimedID = shot.rays.first?.contact.targetID
+        state.onTarget = aimedID != nil
         let impacts = shot.impacts
         for ray in shot.rays {
             let end = ray.endpoint
@@ -447,6 +452,13 @@ final class PracticeSession {
         }
         if rules.reloadRemaining > 0 { feedback(.reload) }
         publish()
+    }
+
+    private func updateReticleOffset(origin: SIMD3<Float>, forward: SIMD3<Float>, view: ARView) {
+        if rules.pattern.offset == .zero { state.reticleOffset = .zero }
+        else if let pixel = view.project(origin + forward * 3) {
+            state.reticleOffset = SIMD2(Float(pixel.x - view.bounds.midX), Float(pixel.y - view.bounds.midY))
+        }
     }
 
     private func recoilRay(forward: SIMD3<Float>, matrix: simd_float4x4) -> SIMD3<Float> {
@@ -608,25 +620,21 @@ final class PracticeSession {
         aimMovingTest()
         #endif
         let hudStart = nowMS
-        let reticleMatrix = (world as? VirtualRoom)?.cameraMatrix ?? transform
-        let reticleAxis = reticleMatrix.columns.2
-        let reticleRay = world is VirtualRoom ? nil : view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
-        let reticleOrigin = reticleRay?.origin ?? camera
-        let centerForward = simd_normalize(reticleRay?.direction ?? -SIMD3(reticleAxis.x, reticleAxis.y, reticleAxis.z))
-        let reticleForward = recoilRay(forward: centerForward, matrix: reticleMatrix)
-        if rules.pattern.offset == .zero { state.reticleOffset = .zero }
-        else if let pixel = view.project(reticleOrigin + reticleForward * 3) {
-            state.reticleOffset = SIMD2(Float(pixel.x - view.bounds.midX), Float(pixel.y - view.bounds.midY))
-        }
-        let weapon = rules.configuration.weapon
-        let resolver = ShotResolver(view: view, world: world, drones: Array(drones.values), tuning: settings)
-        let reticleAim = resolver.aimDirection(origin: reticleOrigin, forward: reticleForward, weapon: weapon, aiming: aiming)
-        var reticleProbe = GameplayMetrics.ShotProbe()
-        aimedID = resolver.contact(origin: reticleOrigin, direction: reticleAim,
-                                  range: rules.spec.range, probe: &reticleProbe).targetID
-        let onTarget = aimedID != nil
-        if simulationTime - lastHUD >= 0.05 || state.onTarget != onTarget {
-            state.onTarget = onTarget
+        if simulationTime - lastHUD >= 0.05 - 1e-8 {
+            let reticleMatrix = (world as? VirtualRoom)?.cameraMatrix ?? transform
+            let reticleAxis = reticleMatrix.columns.2
+            let reticleRay = world is VirtualRoom ? nil : view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
+            let reticleOrigin = reticleRay?.origin ?? camera
+            let centerForward = simd_normalize(reticleRay?.direction ?? -SIMD3(reticleAxis.x, reticleAxis.y, reticleAxis.z))
+            let reticleForward = recoilRay(forward: centerForward, matrix: reticleMatrix)
+            updateReticleOffset(origin: reticleOrigin, forward: reticleForward, view: view)
+            let weapon = rules.configuration.weapon
+            let resolver = ShotResolver(view: view, world: world, drones: Array(drones.values), tuning: settings)
+            let reticleAim = resolver.aimDirection(origin: reticleOrigin, forward: reticleForward, weapon: weapon, aiming: aiming)
+            var reticleProbe = GameplayMetrics.ShotProbe()
+            aimedID = resolver.contact(origin: reticleOrigin, direction: reticleAim,
+                                      range: rules.spec.range, probe: &reticleProbe).targetID
+            state.onTarget = aimedID != nil
             lastHUD = simulationTime
             let inverse = reticleMatrix.inverse
             state.indicators = drones.values.compactMap { drone in
@@ -1132,7 +1140,7 @@ final class PracticeSession {
         state.kills = stats.kills
         state.combo = stats.combo
         state.bestStreak = stats.bestStreak
-        state.elapsed = stats.elapsed
+        state.elapsed = rules.playerHealth < 30 ? stats.elapsed : stats.elapsed.rounded(.down)
         state.accuracy = Double(stats.precision)
         state.playerEnergy = Int(rules.playerHealth.rounded())
         state.shield = rules.playerShield
@@ -1160,10 +1168,10 @@ final class PracticeSession {
         }
         state.overheated = rules.isOverheated
         state.wave = rules.wave
-        state.intermission = rules.intermission
+        state.intermission = rules.intermission.rounded(.up)
         state.showWave = state.isSurvival && rules.intermission == 0 && simulationTime < waveBannerEnd
         state.bossHealth = rules.drones.first(where: { $0.isBoss }).map { $0.health / max(1, $0.maxHealth) }
-        state.remainingTime = rules.remainingTime.map { Double($0) }
+        state.remainingTime = rules.remainingTime.map { Double($0.rounded(.down)) }
         state.bonusName = rules.availableBonus?.label
         state.canUseBonus = state.active && !state.paused && !rules.isFinished && rules.availableBonus != nil
         state.charging = rules.isCharging
@@ -1176,6 +1184,8 @@ final class PracticeSession {
             state.droneEnergy = 0
             state.droneState = "In attesa"
         }
+        guard lastPublished != state else { return }
+        lastPublished = state
         onChange(state)
     }
 }
