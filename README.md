@@ -2,7 +2,7 @@
 
 Videogioco iOS originale di laser tag in realtà aumentata, progettato per iPhone 15 Pro e gli altri iPhone con LiDAR compatibili.
 
-[Scarica VECTOR AR 0.13.1 per iPhone](https://github.com/giocrosti/-Vector-ar/releases/download/v0.13.1/VectorAR-0.13.1.ipa) · [Installazione con AltStore](INSTALLAZIONE_IPHONE.md) · [Riprendi lo sviluppo su un altro computer](RIPRESA_PROGETTO.md)
+[Scarica VECTOR AR 0.13.2 per iPhone](https://github.com/giocrosti/-Vector-ar/releases/download/v0.13.2/VectorAR-0.13.2.ipa) · [Installazione con AltStore](INSTALLAZIONE_IPHONE.md) · [Riprendi lo sviluppo su un altro computer](RIPRESA_PROGETTO.md)
 
 ## Stato attuale
 
