@@ -64,6 +64,7 @@ public struct DroneSteering: Sendable {
     }
 
     private var elapsed: Float = 0
+    private var seekingSight = false
     private var slotRemaining: Float = 0
     private var lastHitAt: Float?
     private var dodgePending = false
@@ -96,7 +97,7 @@ public struct DroneSteering: Sendable {
     public mutating func plan(
         deltaTime: Float, player: SIMD3<Float>, floorHeight: Float?,
         occupiedSlots: Set<Int>, aimedAt _: Bool, wasHit: Bool, difficulty _: Difficulty,
-        attacking: Bool = false
+        attacking: Bool = false, lineOfSight: Bool = true
     ) -> DroneTacticalIntent {
         guard player.isFinitePoint, position.isFinitePoint,
               deltaTime.isFinite, deltaTime > 0 else {
@@ -105,6 +106,13 @@ public struct DroneSteering: Sendable {
         }
         let dt = min(0.05, deltaTime)
         elapsed += dt
+        // Choose a neighbouring sector once on losing sight. Route planning
+        // and collision checks still decide how the drone can get there.
+        if !lineOfSight && !seekingSight {
+            slotRemaining = 0
+            hoverRemaining = 0
+        }
+        seekingSight = !lineOfSight
         if charging && !attacking { attackRestRemaining = tuning.attackRest }
         else { attackRestRemaining = max(0, attackRestRemaining - dt) }
         charging = attacking
@@ -156,9 +164,9 @@ public struct DroneSteering: Sendable {
         if slot == nil || (!isHolding && (needsRecovery || (slotRemaining <= 0 && !isDodging)
             || slot.map(occupiedSlots.contains) == true)) {
             let current = slot ?? Self.sector(for: position - player, fallback: id)
-            let direction = randomUnit() < 0.5 ? -1 : 1
+            let direction = seekingSight ? (id.isMultiple(of: 2) ? 1 : -1) : (randomUnit() < 0.5 ? -1 : 1)
             let steps = randomUnit() < 0.7 ? 1 : 2
-            let preferred = slot == nil ? current : current + direction * steps
+            let preferred = seekingSight ? current + direction : (slot == nil ? current : current + direction * steps)
             let alternatives = [0, direction, -direction, 2 * direction, -2 * direction,
                                 3 * direction, -3 * direction, 4 * direction, -4 * direction,
                                 5 * direction, -5 * direction, 6]

@@ -138,6 +138,15 @@ public struct AttackDirector: Sendable {
                 if attack.elapsed == nil { attack.cooldown = 0 }
             }
 
+            // Cover interrupts both the telegraph and any remaining rounds.
+            // Reacquiring the player always requires a new charge.
+            if !drone.lineOfSight, attack.elapsed != nil {
+                if attack.charging { events.append(.chargeEnded(id: drone.id)) }
+                attack.elapsed = nil
+                attack.charging = false
+                attack.nextAction = 0
+                attack.cooldown = Self.chargeDuration
+            }
             if let elapsed = attack.elapsed {
                 attack.elapsed = elapsed + dt
                 let pattern = Self.pattern(for: attack.kind)

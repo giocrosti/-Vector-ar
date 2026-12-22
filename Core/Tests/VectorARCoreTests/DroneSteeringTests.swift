@@ -3,6 +3,19 @@ import simd
 import VectorARCore
 
 final class DroneSteeringTests: XCTestCase {
+    func testLosingSightRequestsOneFlankWithoutTeleporting() {
+        var drone = DroneSteering(kind: .scout, id: 2, position: [0, 0, -3])
+        _ = step(&drone, move: false)
+        let previous = drone.slot
+        for tick in 0..<10 {
+            let plan = drone.plan(deltaTime: 0.05, player: .zero, floorHeight: -1, occupiedSlots: [],
+                                  aimedAt: false, wasHit: false, difficulty: .normal, lineOfSight: false)
+            XCTAssertEqual(plan.slotChanged, tick == 0)
+            XCTAssertNotEqual(drone.slot, previous)
+            XCTAssertEqual(drone.position, [0, 0, -3])
+        }
+    }
+
     func testSpawnRingAndSlots() {
         var tuning = GameplayTuning()
         tuning.spawnMinimum = 3

@@ -12,6 +12,37 @@ final class AttackDirectorTests: XCTestCase {
                          visible: visible, blinked: blinked)
     }
 
+    func testCoverInterruptsChargingAndBursts() {
+        for kind in DroneKind.allCases {
+            for duringBurst in [false, true] {
+                var director = AttackDirector()
+                var interrupted = false
+                var recharged = false
+                var resumed = false
+                for tick in 0..<600 {
+                    let covered = interrupted && tick < 300
+                    let events = director.update(deltaTime: dt, playerPosition: .zero, playerVelocity: .zero,
+                        drones: [drone(kind, lineOfSight: !covered)], difficulty: .normal, tuning: GameplayTuning())
+                    for event in events {
+                        switch event {
+                        case .chargeStarted:
+                            XCTAssertFalse(covered)
+                            if tick >= 300 { recharged = true }
+                            if !duringBurst { interrupted = true }
+                        case .projectile:
+                            XCTAssertFalse(covered)
+                            if tick >= 300 { XCTAssertTrue(recharged); resumed = true }
+                            interrupted = true
+                        case .chargeEnded: break
+                        }
+                    }
+                    if covered { XCTAssertFalse(director.isAttacking(1)) }
+                }
+                XCTAssertTrue(interrupted && resumed)
+            }
+        }
+    }
+
     func testAttackBudgetAndDifficulty() {
         let tuning = GameplayTuning()
         XCTAssertEqual(AttackDirector.maximumAttackers(difficulty: .normal, tuning: tuning), 2)
