@@ -1,5 +1,9 @@
 # Guida ai test
 
+## Prova attuale · 0.13.4 A + B
+
+Installa solo la 0.13.4. Segui gli scenari sotto con una sola partita di 5 minuti dalla terza ondata. Esporta VECTOR-0.13.4.json. Il confronto separato resta facoltativo per lo sviluppo.
+
 ## Confronto iPhone · 0.13.3 A e 0.13.4 B
 
 - [ ] Installa prima A, poi B con lo stesso account AltStore. Salva il JSON prima di aggiornare o iniziare un’altra partita. Usa lo stesso iPhone orizzontale, stanza, luce, difficoltà, equipaggiamento e profilo a 60 fps. Disattiva il risparmio energetico e lascia raffreddare il telefono tra le prove.

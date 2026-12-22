@@ -6,7 +6,7 @@
 - Un metro è il limite del centro. Profondità assente, mesh, pavimento, confini e altri droni possono impedire un ingresso anche con spazio apparentemente libero. Una mesh reale persistente impedisce di liberare la cella.
 - A 30 fps il budget di una visuale per fotogramma con quattro droni consente al massimo 7,5 Hz per drone. I limiti termici possono ridurre il numero di droni e il frame rate. Il fallback dei modelli conserva i pezzi originali se RealityKit non consente l’accorpamento.
 
-Le prime due CI A e B non hanno trovato il bersaglio statico esattamente a 3 m. Il simulatore ora vincola la distanza della prova come per il bersaglio mobile. B ha anche registrato un’uscita inattesa all’avvio della prova di configurazione. Ricontrollare la suite completa.
+Le prime due CI A e B non hanno trovato il bersaglio statico esattamente a 3 m. Il simulatore ora vincola la distanza della prova come per il bersaglio mobile. B ha anche registrato un’uscita inattesa all’avvio della prova di configurazione. La suite completa della 0.13.4 è poi passata con 7 test UI su 7.
 
 ## 0.13.2 · Attesa di spazio libero
 
