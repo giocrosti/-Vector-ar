@@ -478,7 +478,10 @@ final class PracticeSession {
             return
         }
         blockedInput = false
-        (world as? ARWorldQueries)?.refresh(view.session.currentFrame)
+        if let ar = world as? ARWorldQueries {
+            ar.refresh(view.session.currentFrame)
+            ar.observations = worker?.gridSnapshot
+        }
         guard steps > 0 else { return }
         let forward = -SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
         let previous = previousPlayerPosition ?? camera
@@ -504,15 +507,16 @@ final class PracticeSession {
                 if !fireHeld && rules.burstRemaining == 0 { haptics.stopAutomatic() }
             }
             if accessibilityCharge && rules.canFire { accessibilityCharge = false; submitShot() }
-            spawn(camera: to, forward: forward, view: view, world: world)
+            spawn(camera: camera, forward: forward, view: view, world: world)
             cameraVelocity += ((to - from) / dt - cameraVelocity) * 0.16
             var inputs: [EnemyAttackInput] = []
             for drone in drones.values {
                 simulate(drone, camera: to, dt: dt, world: world, line: drone.hasSight)
-                drone.updateCover(camera: to, world: world)
+                drone.updateCover(camera: camera, world: world)
                 if !rules.attacksDisabled, let logical = rules.drone(id: drone.id) {
                     inputs.append(EnemyAttackInput(id: drone.id, kind: drone.kind, position: drone.position,
-                        radius: drone.radius, damage: logical.attackDamage, lineOfSight: drone.hasSight,
+                        radius: drone.radius, damage: logical.attackDamage,
+                        lineOfSight: drone.hasSight && world.confirmedSight(camera: camera, target: drone.position),
                         visible: drone.visible, blinked: drone.justBlinked))
                 } else { drone.clearAttack() }
                 drone.justBlinked = false
@@ -621,31 +625,24 @@ final class PracticeSession {
               drones.count < min(settings.maxActiveDrones, tuning.maxActiveDrones) else { return }
         nextSpawnTime = simulationTime + 0.45
         let radius = kind.configuration.radius
-        let grid = navigationGrid
+        guard let grid = navigationGrid else { worker?.requestEntrySample(); return }
         let staticTraining = rules.configuration.mode == .training && rules.configuration.trainingTarget == .staticTarget
         var candidates = DroneSteering.spawnCandidates(player: camera, forward: forward,
             floorHeight: world.floorHeight(below: camera), seed: rules.stats.kills + drones.count, tuning: settings)
         if staticTraining {
-            candidates = [camera + forward * 3, camera + forward * 2, camera + forward * 1.5]
-        } else {
-            // In compact rooms try shorter approaches only after the outer ring.
-            let outer = candidates
-            candidates = outer.filter { grid?.state(at: $0) == .free } + outer.filter { grid?.state(at: $0) != .free }
-            candidates += outer.map { camera + simd_normalize($0 - camera) * 2.2 }
-            candidates.append(camera + forward * 1.5)
+            candidates = [camera + forward * 3] + candidates.filter { simd_distance($0, camera + forward * 3) > 0.001 }
         }
         #if DEBUG && targetEnvironment(simulator)
-        if movingShotTest {
-            candidates = [camera + forward * 3.5]
-            // After a kill, the camera can be pointing towards an obstacle or the ceiling.
-            // Retain the same test distance while finding a free direction in the room.
-            let levelAngles: [Float] = [0, .pi / 2, .pi, -.pi / 2]
-            candidates += levelAngles.map { camera + SIMD3<Float>(sin($0), 0, -cos($0)) * 3.5 }
+        if movingShotTest, let room = world as? VirtualRoom {
+            // Centre the test camera before each new 3.5 m run. The same
+            // framing and occupancy checks still apply to this target.
+            room.aimForTest(at: camera + SIMD3<Float>(0, 0, -3.5))
+            candidates = [camera + SIMD3<Float>(0, 0, -3.5)]
         }
         #endif
         for point in candidates {
             guard drones.values.allSatisfy({ simd_distance(point, $0.position) > radius + $0.radius + 0.2 }),
-                  world.unobstructed(from: camera, to: point), !world.overlaps(point, radius: radius),
+                  validEntry(point, radius: radius, camera: camera, grid: grid, view: view, world: world),
                   let logical = rules.spawnDrone() else { continue }
             let drone = ActiveDrone(logical: logical, position: point, view: view, tuning: settings)
             arrival.show(in: view, at: point, phantom: kind == .phantom)
@@ -654,13 +651,37 @@ final class PracticeSession {
             drone.orient(toward: camera, previous: point, deltaTime: 1)
             return
         }
+        worker?.requestEntrySample()
+        metrics.record("spawn.waitingForVisibleSpace")
     }
 
-    private func inFieldOfView(_ point: SIMD3<Float>, view: ARView) -> Bool {
-        let matrix = (world as? VirtualRoom)?.cameraMatrix ?? view.cameraTransform.matrix
-        let local = matrix.inverse * SIMD4<Float>(point, 1)
-        guard local.z < 0, let pixel = view.project(point) else { return false }
-        return view.bounds.contains(pixel)
+    private func validEntry(_ point: SIMD3<Float>, radius: Float, camera: SIMD3<Float>,
+                            grid: ScanOccupancyGrid, view: ARView, world: any WorldQueries) -> Bool {
+        let distance = simd_distance(point, camera)
+        guard distance >= settings.spawnMinimum - 0.001, distance <= settings.spawnMaximum + 0.001,
+              max(abs(point.x), abs(point.z)) + radius < boundary,
+              DroneEntry.observed(camera: camera, center: point, radius: radius, grid: grid),
+              view.bounds.width > 0, view.bounds.height > 0 else { return false }
+        let room = world as? VirtualRoom
+        let matrix = room?.cameraMatrix ?? view.cameraTransform.matrix
+        let inverse = matrix.inverse
+        let axes = simd_quatf(matrix)
+        let size = SIMD2<Float>(Float(view.bounds.width), Float(view.bounds.height))
+        let fits = DroneEntry.fits(center: point, radius: radius, right: axes.act([1,0,0]), up: axes.act([0,1,0])) { sample in
+            let local = inverse * SIMD4<Float>(sample, 1)
+            guard local.z < 0 else { return false }
+            let uv: SIMD2<Float>
+            if let room {
+                let focal = size.y * 0.5 / tan(room.verticalFOV * .pi / 360)
+                uv = SIMD2<Float>(repeating: 0.5) + SIMD2(local.x, -local.y) * (focal / -local.z) / size
+            } else {
+                guard let pixel = view.project(sample) else { return false }
+                uv = SIMD2(Float(pixel.x - view.bounds.minX), Float(pixel.y - view.bounds.minY)) / size
+            }
+            return DroneEntry.insideFrame(uv, inset: settings[.spawnInset]) &&
+                world.confirmedSight(camera: camera, target: sample, margin: radius)
+        }
+        return fits && !world.overlaps(point, radius: radius)
     }
 
     private func simulate(_ drone: ActiveDrone, camera: SIMD3<Float>, dt: Float, world: any WorldQueries, line: Bool) {
@@ -690,8 +711,8 @@ final class PracticeSession {
             drone.wasStopped = false
             return
         }
-        if line, let blink = intent.blinkTarget, let view, inFieldOfView(blink, view: view), world.unobstructed(from: camera, to: blink),
-           !world.overlaps(blink, radius: drone.radius),
+        if line, let blink = intent.blinkTarget, let view, let grid = navigationGrid,
+           validEntry(blink, radius: drone.radius, camera: camera, grid: grid, view: view, world: world),
            drones.values.allSatisfy({ $0 === drone || simd_distance($0.position, blink) > $0.radius + drone.radius }) {
             arrival.blink(in: view, model: drone.model, from: drone.position, to: blink)
             drone.steering.teleport(to: blink)

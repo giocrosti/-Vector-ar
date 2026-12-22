@@ -10,8 +10,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: '6.0'
-    MARKETING_VERSION: '0.13.1'
-    CURRENT_PROJECT_VERSION: '21'
+    MARKETING_VERSION: '0.13.2'
+    CURRENT_PROJECT_VERSION: '22'
 targets:
   VectorAR:
     type: application

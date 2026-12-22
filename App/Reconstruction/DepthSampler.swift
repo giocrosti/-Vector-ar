@@ -4,7 +4,7 @@ import simd
 
 enum DepthSampler {
     /// Camera intrinsics refer to the unrotated camera image, not the SwiftUI viewport.
-    static func sample(_ frame: ARFrame, step: Int, visit: (SIMD3<Float>) -> Void) {
+    static func sample(_ frame: ARFrame, step: Int, central: Bool = false, visit: (SIMD3<Float>) -> Void) {
         guard let data = frame.sceneDepth ?? frame.smoothedSceneDepth,
               let confidence = data.confidenceMap else { return }
         let depth = data.depthMap
@@ -28,9 +28,11 @@ enum DepthSampler {
         let k = camera.intrinsics
         let scaleX = Float(camera.imageResolution.width) / Float(width)
         let scaleY = Float(camera.imageResolution.height) / Float(height)
-        for row in stride(from: step / 2, to: height, by: step) {
+        let cropX = central ? width / 5 : 0
+        let cropY = central ? height / 5 : 0
+        for row in stride(from: cropY + step / 2, to: height - cropY, by: step) {
             let y = ((Float(row) + 0.5) * scaleY - k.columns.2.y) / k.columns.1.y
-            for column in stride(from: step / 2, to: width, by: step) {
+            for column in stride(from: cropX + step / 2, to: width - cropX, by: step) {
                 let score = scores.load(fromByteOffset: row * scoreStride + column, as: UInt8.self)
                 guard Int(score) >= ARConfidenceLevel.medium.rawValue else { continue }
                 let d = depths.load(fromByteOffset: row * depthStride + column * 4, as: Float.self)

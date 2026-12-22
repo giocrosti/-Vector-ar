@@ -213,6 +213,12 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
         }
     }
 
+    private var needsEntrySample = false
+
+    func requestEntrySample() {
+        queue.async { [weak self] in self?.needsEntrySample = true }
+    }
+
     private func scheduleDepth(_ frame: ARFrame) {
         guard !depthJobRunning else { return }
         depthJobRunning = true
@@ -222,6 +228,15 @@ final class ScanSessionDelegate: NSObject, ARSessionDelegate, @unchecked Sendabl
             guard !failed, !interrupted, !recovering, status.isTrackingNormal else { return }
             let c = work.frame.camera.transform.columns.3
             let camera = SIMD3(c.x, c.y, c.z)
+            // The profile's sparse grid may leave holes even with a stationary
+            // camera. Refine the central area only while waiting for an entry.
+            if needsEntrySample {
+                needsEntrySample = false
+                DepthSampler.sample(work.frame, step: 4, central: true) { point in
+                    grid.observe(camera: camera, surface: point)
+                    lastDepth = work.frame.timestamp
+                }
+            }
             DepthSampler.sample(work.frame, step: work.step) { point in
                 grid.observe(camera: camera, surface: point)
                 lastDepth = work.frame.timestamp

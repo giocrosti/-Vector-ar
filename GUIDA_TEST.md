@@ -1,5 +1,13 @@
 # Guida ai test
 
+## 0.13.2 · Comparsa e copertura su iPhone
+
+- [ ] Avvia Gioca senza scansione preventiva, con una parete a meno di due metri che riempie lo schermo. Nessun drone deve comparire. Ruota verso una zona libera e controlla che la comparsa sia tra 2 e 4 m, interamente inquadrata, con margine dai bordi.
+- [ ] Ripeti da entrambi i lati in orizzontale, in Allenamento, con profilo ridotto e con il salto del Phantom. Controlla che il contatore `spawn.waitingForVisibleSpace` aumenti se manca spazio verificato.
+- [ ] Inquadra una porta e poi una seconda stanza. Nessun ingresso oltre il muro o in una zona ancora sconosciuta. Verifica che il gioco trovi un punto dopo aver inquadrato la nuova zona libera.
+- [ ] Riparati dietro un mobile durante una carica o una raffica. Verifica che il drone non inizi o prosegua il fuoco e che i colpi già in volo si fermino. Riemergi e controlla che la carica riparta.
+- [ ] Se non compare un drone in uno spazio libero, annota distanza dalla parete in fondo, illuminazione, modalità, temperatura e tempo di attesa.
+
 ## Regressione copertura LiDAR single player su iPhone
 
 - [ ] Avvia Gioca senza scansione preventiva. Inquadra il mobile o divano e abbassati dietro lo schienale, mantenendo il tracking normale.

@@ -59,6 +59,7 @@ final class VirtualRoom: NSObject, WorldQueries {
     let grid: ScanOccupancyGrid
     let colliders: [CollisionMesh]
 
+    var verticalFOV: Float { camera.camera.fieldOfViewInDegrees }
     var cameraMatrix: simd_float4x4 { camera.transform.matrix }
 
     init(view: ARView) {

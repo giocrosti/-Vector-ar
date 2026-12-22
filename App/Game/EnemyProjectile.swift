@@ -73,6 +73,8 @@ final class EnemyProjectile {
             .flatMap { $0.isFinite && $0 >= 0 && $0 <= length ? $0 : nil }
         if wall == nil, let reverse = world.raycast(origin: proposed, direction: -direction, length: length),
            reverse >= 0, reverse <= length { wall = length - reverse }
+        if let grid = (world as? ARWorldQueries)?.observations,
+           !grid.hasNoKnownBarrier(from: start, to: proposed) { return .blocked }
         if let depth = (world as? ARWorldQueries)?.depth {
             let behind = depth.hides(start, margin: 0)
             anchor.isEnabled = !behind
