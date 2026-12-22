@@ -2,6 +2,32 @@ import Foundation
 
 /// Bounded timing samples and event counts for a gameplay session.
 public struct GameplayMetrics: Encodable, Sendable {
+    public struct Entry: Encodable, Sendable {
+        public let stage: String
+        public let kind: String
+        public let distance: Float
+        public let waitSeconds: Double
+        public let wave: Int
+    }
+    public private(set) var entries: [Entry] = []
+    public private(set) var activeDrones = 0
+    public private(set) var hiddenDrones = 0
+    public private(set) var thermalLimit = 0
+    public private(set) var thermalState = ""
+
+    public mutating func recordEntry(stage: EntrySearch.Stage, kind: DroneKind, distance: Float, wait: Double, wave: Int) {
+        if entries.count == Self.sampleLimit { entries.removeFirst() }
+        entries.append(Entry(stage: stage.rawValue, kind: kind.rawValue, distance: distance, waitSeconds: wait, wave: wave))
+        record("spawn.success." + stage.rawValue)
+    }
+
+    public mutating func population(active: Int, hidden: Int, limit: Int, thermal: String) {
+        activeDrones = active
+        hiddenDrones = hidden
+        thermalLimit = limit
+        thermalState = thermal
+    }
+
     public struct Timing: Encodable, Sendable {
         public let p50: Double?
         public let p95: Double?
@@ -101,9 +127,14 @@ public struct GameplayMetrics: Encodable, Sendable {
         return Timing(p50: percentile(0.50), p95: percentile(0.95))
     }
 
-    private enum CodingKeys: String, CodingKey { case counters, simulation, rendering, blockedShots, fourDroneAutomatic, automaticFrames }
+    private enum CodingKeys: String, CodingKey { case entries, activeDrones, hiddenDrones, thermalLimit, thermalState, counters, simulation, rendering, blockedShots, fourDroneAutomatic, automaticFrames }
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(entries, forKey: .entries)
+        try container.encode(activeDrones, forKey: .activeDrones)
+        try container.encode(hiddenDrones, forKey: .hiddenDrones)
+        try container.encode(thermalLimit, forKey: .thermalLimit)
+        try container.encode(thermalState, forKey: .thermalState)
         try container.encode(counters, forKey: .counters)
         try container.encode(blockedShots, forKey: .blockedShots)
         try container.encode(fourDroneAutomatic, forKey: .fourDroneAutomatic)

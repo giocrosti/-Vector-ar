@@ -545,6 +545,8 @@ final class PracticeSession {
             }
             if rules.isFinished { return }
         }
+        metrics.population(active: drones.count, hidden: drones.values.filter { !$0.visible }.count,
+                           limit: tuning.maxActiveDrones, thermal: String(describing: DevicePerformance.thermal))
         previousPlayerPosition = camera
         let rendered = ProcessInfo.processInfo.systemUptime
         metrics.recordSimulation(milliseconds: (rendered - started) * 1000, fourDronesFiring: measuringBurst)
@@ -695,6 +697,7 @@ final class PracticeSession {
             audio.play(.bonus, at: point)
             drones[drone.id] = drone
             drone.orient(toward: camera, previous: point, deltaTime: 1)
+            metrics.recordEntry(stage: search.stage, kind: kind, distance: distance, wait: search.waiting, wave: rules.wave)
             search = EntrySearch()
             state.entryBlocked = false
             nextSpawnTime = simulationTime + 0.45

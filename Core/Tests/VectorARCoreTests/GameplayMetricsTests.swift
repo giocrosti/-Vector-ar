@@ -2,6 +2,17 @@ import XCTest
 @testable import VectorARCore
 
 final class GameplayMetricsTests: XCTestCase {
+    func testEntryAndPopulationJSON() throws {
+        var metrics = GameplayMetrics()
+        metrics.population(active: 3, hidden: 1, limit: 3, thermal: "fair")
+        metrics.recordEntry(stage: .live, kind: .titan, distance: 1.02, wait: 2.4, wave: 3)
+        let data = try JSONSerialization.jsonObject(with: JSONEncoder().encode(metrics)) as? [String: Any]
+        XCTAssertEqual(data?["activeDrones"] as? Int, 3)
+        XCTAssertEqual(data?["hiddenDrones"] as? Int, 1)
+        XCTAssertEqual(data?["thermalLimit"] as? Int, 3)
+        XCTAssertEqual((data?["entries"] as? [[String:Any]])?.first?["stage"] as? String, "live")
+    }
+
     func testBurstFramesAreSeparatedFromOrdinaryFrames() {
         var metrics = GameplayMetrics()
         metrics.recordSimulation(milliseconds: 100)
