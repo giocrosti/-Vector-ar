@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.4 B · Build 24
+
+- Percezione a turno, verifica alla partenza del proiettile, evitamento sfalsato e massimo due passi per fotogramma. Il movimento riusa solo tratti verificati sulla stessa revisione della geometria.
+- Maschere parziali riutilizzabili, geometrie dei modelli precaricate e accorpate, HUD aggiornato per differenze e reticolo a 20 Hz o allo sparo. Misure iPhone ancora necessarie.
+
+## 0.13.3 A · Build 23
+
+- Celle obsolete liberate dopo conferme LiDAR distinte e verifica mesh. Comparse progressive fino a 1 m, recupero dei droni nascosti, orbite adattive e ritardo del primo attacco ravvicinato.
+- Diagnostica degli ingressi, popolazione, limite termico e distribuzioni p50/p95 per fotogramma e sottosistema. Base del confronto con B.
+
 ## 0.13.2 · Build 22 per iPhone
 
 - Il pulsante di fuoco delle semiautomatiche registra la pressione iniziale anche sotto carico.

@@ -90,3 +90,10 @@ La mesh RealityKit resta attiva. In AR, DepthCoverFrame legge una sola volta per
 ## Comparsa e fuoco · 0.13.2
 
 In AR la griglia deve certificare la sfera del drone. Il centro e gli otto punti della sagoma devono essere inquadrati con margine, con profondità affidabile oltre il drone e raggi liberi in entrambe le direzioni. Distanza iniziale e di salto tra 2 e 4 m. In caso di attesa, il worker campiona più fittamente la zona centrale al prossimo aggiornamento. Il controllo precede MatchRules.spawnDrone per evitare di consumare la quota di ondata. Il fuoco richiede conferma attuale della profondità verso il centro oltre ai controlli su mesh e griglia. La stanza virtuale usa proiezione e griglia sintetiche.
+
+## 0.13.3–4 · Comparsa e prestazioni
+
+- La griglia libera un ostacolo con tre acquisizioni distinte, almeno 0,5 s e 20 cm oltre la cella, se la mesh non la protegge. La fase live usa profondità e mesh attuali. Restano attive le verifiche di volume, confine, pavimento e separazione.
+- EntrySearch gestisce stadi e cursore, MatchRules conserva identità e risorse al rientro. FrameProfile associa l’intervallo al frame precedente e separa ondata, popolazione, temperatura e fps obiettivo.
+- Percezione e maschera hanno ciascuna un solo aggiornamento per frame. Il tiro nemico richiede conferma immediata. MotionCorridor riusa un volume libero per sei passi al massimo, invalidato da deviazioni o revisione mesh. Mantenere i test dei proiettili precisi.
+- La 0.13.3 è il riferimento strumentato per la 0.13.4. Confrontare i JSON iPhone con Scripts/compare_frames.py prima di dichiarare raggiunti gli obiettivi.

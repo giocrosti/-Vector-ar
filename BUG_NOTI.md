@@ -1,5 +1,13 @@
 # Problemi noti e verifiche aperte
 
+## 0.13.3 e 0.13.4 · Da verificare su iPhone
+
+- Gli scatti con 3–4 droni e i ritardi nelle stanze piccole sono segnalazioni della 0.13.2. Restano aperti fino alle [misure A/B](GUIDA_TEST.md). La stanza virtuale non misura LiDAR, riscaldamento o resa delle mesh accorpate su dispositivo.
+- Un metro è il limite del centro. Profondità assente, mesh, pavimento, confini e altri droni possono impedire un ingresso anche con spazio apparentemente libero. Una mesh reale persistente impedisce di liberare la cella.
+- A 30 fps il budget di una visuale per fotogramma con quattro droni consente al massimo 7,5 Hz per drone. I limiti termici possono ridurre il numero di droni e il frame rate. Il fallback dei modelli conserva i pezzi originali se RealityKit non consente l’accorpamento.
+
+Le prime due CI A e B non hanno trovato il bersaglio statico esattamente a 3 m. Il simulatore ora vincola la distanza della prova come per il bersaglio mobile. B ha anche registrato un’uscita inattesa all’avvio della prova di configurazione. Ricontrollare la suite completa.
+
 ## 0.13.2 · Attesa di spazio libero
 
 Nella [prima prova completa](https://github.com/giocrosti/-Vector-ar/actions/runs/51042523187) il tredicesimo tocco sul bersaglio mobile non ha prodotto uno sparo dopo 12/12 centri, con bersaglio pronto. Prolungare la pressione nella versione precedente non ha eliminato il problema. Il tasto delle semiautomatiche usa ora direttamente touchDown, indipendente dal rilascio del gesto precedente. La verifica successiva ha registrato 20/20 centri in movimento e 10/10 da fermo. Verificare anche sul telefono.

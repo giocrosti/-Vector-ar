@@ -1,5 +1,16 @@
 # Guida ai test
 
+## Confronto iPhone · 0.13.3 A e 0.13.4 B
+
+- [ ] Installa prima A, poi B con lo stesso account AltStore. Salva il JSON prima di aggiornare o iniziare un’altra partita. Usa lo stesso iPhone orizzontale, stanza, luce, difficoltà, equipaggiamento e profilo a 60 fps. Disattiva il risparmio energetico e lascia raffreddare il telefono tra le prove.
+- [ ] Per ogni versione gioca in Sopravvivenza per **5 minuti dall’inizio della terza ondata**. Mantieni quattro droni attivi per alcuni tratti, spara raffiche e libera posti. Annota modello, iOS, profilo, ondata, eventuali scatti e stato termico. Se la partita termina prima, esportala e segnala la durata.
+- [ ] Con un posto disponibile e un drone previsto, inquadra prima 4 m liberi (atteso 2–4 m), poi 1,5 m liberi (entro 3 s), anche dopo il passaggio di una persona. Davanti a una parete a 1,1 m senza altri spazi attendi l’invito a girarti. Verifica che il centro resti ad almeno 1 m alla comparsa e che nessun drone attraversi muri o mobili.
+- [ ] Sotto 2 m verifica la tregua di 1,5 s e l’arretramento se c’è spazio. Ferisci un drone, coprilo completamente per 8 s senza attacco e verifica il rientro con la stessa vita e scudo. Ruotando soltanto il telefono verifica la freccia. Controlla che l’ondata finisca e che il boss resti unico.
+- [ ] In B confronta anche scudo, rotori, materiali, segni di danno e copertura parziale dietro al divano. Nessun colpo deve oltrepassare il riparo.
+- [ ] Apri **Diagnostica → Prepara diagnostica JSON → Condividi JSON → Salva su File**. Rinomina i file `A-0.13.3.json` e `B-0.13.4.json`. Se hai personalizzato i parametri, allega anche il file di **Esporta taratura**.
+
+Sul computer esegui `python Scripts/compare_frames.py A-0.13.3.json B-0.13.4.json`. Confronta in `game.metrics.frames` solo gruppi `wave3plus.drones4.*.fps60` con lo stesso stato termico. Obiettivi per B: `interval.p95 < 20` ms e `spawnInterval.over50ms == 0` con comparse misurate. I gruppi vuoti non confermano il risultato. Controlla anche `game.metrics.entries` (distanza, stadio, attesa) e `counters` con prefisso `spawn.reject.`. La presenza di spazio libero va verificata sul posto.
+
 ## 0.13.2 · Comparsa e copertura su iPhone
 
 - [ ] Avvia Gioca senza scansione preventiva, con una parete a meno di due metri che riempie lo schermo. Nessun drone deve comparire. Ruota verso una zona libera e controlla che la comparsa sia tra 2 e 4 m, interamente inquadrata, con margine dai bordi.
