@@ -5,10 +5,10 @@ struct SinglePlayerSetup: View {
     @State private var config: MatchConfiguration = {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-StaticShotTest") {
-            return MatchConfiguration(mode: .training, weapon: .pulse, trainingTarget: .staticTarget)
+            return MatchConfiguration(mode: .training, weapon: .lx1, trainingTarget: .staticTarget)
         }
         if ProcessInfo.processInfo.arguments.contains("-MovingShotTest") {
-            return MatchConfiguration(mode: .training, weapon: .pulse, trainingTarget: .moving)
+            return MatchConfiguration(mode: .training, weapon: .lx1, trainingTarget: .moving)
         }
         #endif
         return MatchConfiguration(weapon: GamePreferences.shared.selectedWeapon)

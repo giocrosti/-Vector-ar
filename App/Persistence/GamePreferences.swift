@@ -18,7 +18,17 @@ final class GamePreferences: ObservableObject {
     @Published var effectsVolume: Double { didSet { save(effectsVolume, "effectsVolume") } }
     @Published var ambientVolume: Double { didSet { save(ambientVolume, "ambientVolume") } }
     @Published var graphicsProfile: GraphicsProfile { didSet { save(graphicsProfile.rawValue, "graphicsProfile") } }
-    @Published var selectedWeapon: WeaponKind { didSet { save(selectedWeapon.rawValue, "selectedWeapon") } }
+    @Published var automaticReload: Bool { didSet { save(automaticReload, "automaticReload") } }
+    @Published private(set) var primary: WeaponKind
+    @Published private(set) var secondary: WeaponKind
+    @Published var selectedWeapon: WeaponKind {
+        didSet {
+            save(selectedWeapon.rawValue, "selectedWeapon")
+            if selectedWeapon.primary { primary = selectedWeapon } else { secondary = selectedWeapon }
+            save(primary.rawValue, "primary")
+            save(secondary.rawValue, "secondary")
+        }
+    }
     @Published var debugOptions: GameDebugOptions {
         didSet { if let encoded = try? JSONEncoder().encode(debugOptions) { save(encoded, "debugOptions") } }
     }
@@ -36,7 +46,13 @@ final class GamePreferences: ObservableObject {
         effectsVolume = min(1, max(0, defaults.object(forKey: "VectorAR.effectsVolume") as? Double ?? 0.7))
         ambientVolume = min(1, max(0, defaults.object(forKey: "VectorAR.ambientVolume") as? Double ?? 0.25))
         graphicsProfile = GraphicsProfile(rawValue: defaults.string(forKey: "VectorAR.graphicsProfile") ?? "") ?? .balanced
-        selectedWeapon = WeaponKind(rawValue: defaults.string(forKey: "VectorAR.selectedWeapon") ?? "") ?? .pulse
+        automaticReload = defaults.object(forKey: "VectorAR.automaticReload") as? Bool ?? true
+        let saved = WeaponKind.saved(defaults.string(forKey: "VectorAR.selectedWeapon") ?? "") ?? .lx1
+        selectedWeapon = saved
+        let first = WeaponKind.saved(defaults.string(forKey: "VectorAR.primary") ?? "")
+        let second = WeaponKind.saved(defaults.string(forKey: "VectorAR.secondary") ?? "")
+        primary = saved.primary ? saved : (first.flatMap { $0.primary ? $0 : nil } ?? .smg9)
+        secondary = !saved.primary ? saved : (second.flatMap { !$0.primary ? $0 : nil } ?? .lx1)
         if let data = defaults.data(forKey: "VectorAR.debugOptions"),
            let saved = try? JSONDecoder().decode(GameDebugOptions.self, from: data) {
             debugOptions = saved

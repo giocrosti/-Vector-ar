@@ -177,7 +177,7 @@ final class VectorARUITests: XCTestCase {
         if !link.isHittable { app.swipeUp() }
         link.tap()
         XCTAssertTrue(app.navigationBars["Equipaggiamento"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Pulse"].exists)
+        XCTAssertTrue(app.buttons["equipment.p9"].exists)
     }
 
     @MainActor

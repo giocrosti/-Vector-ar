@@ -33,7 +33,7 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 ## Decisioni architetturali
 
 - La diagnostica conta una volta ogni sparo accettato. Priorità a danno allo scafo, assorbimento totale, bersaglio invisibile, superficie e mancato. La stima geometrica usa solo la posa del modello per misurare il distacco, senza decidere i danni. Il JSON conserva le ultime 1024 osservazioni di blocco senza coordinate.
-- Se il raycast di RealityKit omette il trigger, mirino e colpo verificano la stessa sfera alla posa renderizzata. La prima superficie prevale anche a parità di distanza. Nessuna espansione del raggio e nessuna modifica alle collisioni di movimento.
+- Se il raycast di RealityKit omette il trigger, mirino e colpo verificano la stessa sfera alla posa renderizzata. La tolleranza della fase 1 riguarda esclusivamente il tiro del giocatore. Le collisioni di movimento restano invariate.
 - In CI eseguire i test senza pubblicare artefatti. Abilitare publish_artifacts solo su autorizzazione esplicita.
 
 - App iOS nativa SwiftUI, deployment target iOS 18, Swift 6, iPhone come famiglia prioritaria.
@@ -63,11 +63,11 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 - L'arena può misurare fino a 20 × 20 m in orizzontale. L'ampliamento conserva la griglia rilevata e lascia sconosciuti i voxel nuovi; gli spazi collegati devono essere scansionati.
 
 - L’avvio rapido usa tracking ARKit locale e LiDAR continuo. La preparazione manuale mantiene i criteri di copertura completi.
-- La navigazione può estendere la rotta a partire dall'ultimo waypoint ancora valido. La velocità di uscita dipende dall'angolo di virata. La mira centra l’arma 3D e restringe dispersione e assistenza mantenendo la risoluzione della camera. Il lancio nemico produce audio e il danno confermato produce il doppio impulso aptico.
+- La navigazione può estendere la rotta a partire dall'ultimo waypoint ancora valido. La velocità di uscita dipende dall'angolo di virata. La mira centra l’arma 3D e riduce la dispersione e aumenta l’assistenza mantenendo la risoluzione della camera. Il lancio nemico produce audio e il danno confermato produce il doppio impulso aptico.
 
 ## Stanza virtuale
 
-La modalità di prova usa ARView in modalità nonAR, camera prospettica e geometrie originali con collisioni nel gruppo sceneUnderstanding. VirtualRoom fornisce posa e griglia sintetiche e riusa i test di collisione della scena tramite WorldQueries. L’accesso è esplicito da Personalizza partita. Il percorso AR continua a usare le sole osservazioni dei sensori. La CI conserva le schermate del simulatore per sette giorni.
+La modalità di prova usa ARView in modalità nonAR, camera prospettica e geometrie originali con collisioni nel gruppo sceneUnderstanding. VirtualRoom fornisce posa e griglia sintetiche e riusa i test di collisione della scena tramite WorldQueries. L’accesso è esplicito da Personalizza partita. Il percorso AR continua a usare le sole osservazioni dei sensori. Solo su autorizzazione la CI conserva le schermate del simulatore per sette giorni.
 
 ## 0.12.3 · Grafica sul simulatore
 
@@ -78,3 +78,5 @@ Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orien
 - Fase 2. Volo e schivate configurabili per tipo, sosta durante attacco e dopo il tiro, ingresso preferenziale davanti al giocatore e salti Phantom entro il campo visivo. La difficoltà e il numero di ondata scalano la velocità una volta sola.
 
 - Fase 3. La vita visiva comprende scudo e scafo. Numeri e barre derivano dalle differenze effettive prima e dopo il tiro. Il contraccolpo passa dalla verifica geometrica e la caduta conserva il modello senza bersaglio attivo.
+
+- Fase 4. WeaponSpec definisce le otto armi. MatchRules conserva caricatori e calore al cambio. Il rinculo modifica reticolo e tiro, senza ruotare la camera. Preferenze, storico e tarature migrano pulse → lx1, nova → lxc, flux → smg9 e arc → ak762.

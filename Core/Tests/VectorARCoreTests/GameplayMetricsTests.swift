@@ -30,7 +30,7 @@ final class GameplayMetricsTests: XCTestCase {
     }
 
     func testShieldOnlyHullAndKillCountOncePerShot() throws {
-        var match = MatchRules(configuration: MatchConfiguration(mode: .timeAttack, weapon: .arc))
+        var match = MatchRules(configuration: MatchConfiguration(mode: .timeAttack, weapon: .ak762))
         _ = try XCTUnwrap(match.spawnDrone())
         let sentinel = try XCTUnwrap(match.spawnDrone())
         var metrics = GameplayMetrics()

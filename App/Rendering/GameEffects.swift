@@ -80,16 +80,16 @@ final class GameEffects {
         let end = origin + axis * distance
         let style: Int
         switch weapon {
-        case .some(.pulse): style = 0
-        case .some(.flux): style = 1
-        case .some(.nova): style = 2
-        case .some(.arc): style = 3
+        case .some(.lx1): style = 0
+        case .some(.smg9), .some(.pdw57): style = 1
+        case .some(.lxc): style = 2
+        case .some: style = 3
         case nil: style = 4
         }
         let slot = beams[nextBeam]
         nextBeam = (nextBeam + 1) % beams.count
         slot.show(center: (origin + end) * 0.5, axis: axis, length: distance,
-                  radius: weapon == .nova ? 0.018 : 0.010,
+                  radius: weapon == .lxc ? 0.018 : 0.010,
                   style: beamStyles[style], halo: !reduced && tuning.particleLimit > 0, duration: 0.085)
     }
 

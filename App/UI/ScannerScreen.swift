@@ -143,6 +143,7 @@ private struct ReticleView: View {
             ammunitionReadout.offset(y: 62)
         }
         .frame(width: 176, height: 170)
+        .offset(x: CGFloat(match.reticleOffset.x), y: CGFloat(match.reticleOffset.y))
         .shadow(color: .black.opacity(0.9), radius: 2)
             .task(id: match.shotSequence) {
                 guard match.shotSequence > 0 else { return }

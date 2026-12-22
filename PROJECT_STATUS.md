@@ -1,5 +1,9 @@
 # Stato del progetto
 
+## Fase 4 · Otto armi
+
+In verifica con migrazione dei profili e test del cambio arma.
+
 ## Revisione del combattimento · fase 3 — Danni visibili
 
 Danni visibili. Verifica in corso in CI, prove iPhone in GUIDA_TEST.md.

@@ -47,7 +47,6 @@ public enum TuningControl: String, Sendable, CaseIterable {
     case damageDuration
     case flashDuration
     case markerDuration
-    case pushDistance
     case tiltDuration
     case fallDuration
     case scorchDuration
@@ -56,14 +55,17 @@ public enum TuningControl: String, Sendable, CaseIterable {
     case smokeHealth
     case criticalHealth
     case minimumSparks
+    case swapDuration
+    case recoilCap
     public var spec: (group: String, title: String, initial: Float, range: ClosedRange<Float>, step: Float) {
         switch self {
+        case .swapDuration: ("Equipaggiamento", "Cambio arma (s)", 0.5, 0.4...0.6, 0.05)
+        case .recoilCap: ("Equipaggiamento", "Limite rinculo (°)", 10, 5...15, 1)
         case .barDuration: ("Danni visibili", "Barre dopo impatto (s)", 2.5, 1...5, 0.05)
         case .trailDelay: ("Danni visibili", "Scia del danno (s)", 0.4, 0.15...0.8, 0.05)
         case .damageDuration: ("Danni visibili", "Durata numeri (s)", 0.6, 0.3...1, 0.05)
         case .flashDuration: ("Danni visibili", "Lampo (s)", 0.11, 0.1...0.12, 0.01)
         case .markerDuration: ("Danni visibili", "Conferma tiro (s)", 0.25, 0.1...0.5, 0.05)
-        case .pushDistance: ("Danni visibili", "Spinta base (m)", 0.1, 0.05...0.15, 0.01)
         case .tiltDuration: ("Danni visibili", "Oscillazione (s)", 0.3, 0.1...0.5, 0.05)
         case .fallDuration: ("Danni visibili", "Caduta (s)", 0.65, 0.5...0.8, 0.05)
         case .scorchDuration: ("Danni visibili", "Raffreddamento (s)", 1.5, 0.5...3, 0.05)

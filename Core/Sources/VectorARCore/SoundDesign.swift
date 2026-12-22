@@ -4,13 +4,27 @@ public enum SoundCue: String, CaseIterable, Sendable {
     case pulse, flux, nova, arc, hit, blocked, destroyed, enemy, bonus, reload, ambient, charging, whistle, shield, heartbeat
     case confirmed, shieldImpact, shieldBreak
     case droneScout, droneSentinel, droneTitan, dronePhantom, musicTension
+    case p9, m45, smg9, pdw57, ar556, ak762, lx1, lxc
+    case emptyClick, slide, casing
 
     public static func weapon(_ kind: WeaponKind) -> SoundCue {
         switch kind {
-        case .pulse: .pulse
-        case .flux: .flux
-        case .nova: .nova
-        case .arc: .arc
+        case .p9: .p9
+        case .m45: .m45
+        case .smg9: .smg9
+        case .pdw57: .pdw57
+        case .ar556: .ar556
+        case .ak762: .ak762
+        case .lx1: .lx1
+        case .lxc: .lxc
+        }
+    }
+
+    public var usesWeaponChannel: Bool {
+        switch self {
+        case .p9, .m45, .smg9, .pdw57, .ar556, .ak762, .lx1, .lxc,
+             .emptyClick, .slide, .casing, .reload, .charging: true
+        default: false
         }
     }
 
@@ -36,6 +50,7 @@ public enum SoundDesign {
     public static func samples(for cue: SoundCue, sampleRate: Int = 44_100) -> [Float] {
         guard (8_000...96_000).contains(sampleRate) else { return [] }
         if cue.isLoop { return loop(for: cue, sampleRate: sampleRate) }
+        if let shot = ballisticShot(for: cue, sampleRate: sampleRate) { return shot }
 
         let profile: (duration: Double, start: Double, end: Double, noise: Double, decay: Double, level: Double)
         switch cue {
@@ -43,6 +58,12 @@ public enum SoundDesign {
         case .flux: profile = (0.095, 740, 330, 0.22, 4.5, 0.48)
         case .nova: profile = (0.42, 350, 65, 0.28, 4, 0.72)
         case .arc: profile = (0.24, 380, 110, 0.52, 4, 0.52)
+        case .p9, .m45, .smg9, .pdw57, .ar556, .ak762: return []
+        case .lx1: profile = (0.15, 2900, 420, 0.05, 4, 0.62)
+        case .lxc: profile = (0.36, 1850, 160, 0.19, 3.3, 0.74)
+        case .emptyClick: profile = (0.075, 2100, 610, 0.44, 8, 0.29)
+        case .slide: profile = (0.19, 1900, 210, 0.81, 3.5, 0.46)
+        case .casing: profile = (0.13, 4100, 2330, 0.29, 5, 0.23)
         case .confirmed: profile = (0.064, 2200, 1550, 0.06, 3, 0.46)
         case .shieldImpact: profile = (0.22, 620, 1220, 0.12, 3, 0.69)
         case .shieldBreak: profile = (0.34, 1780, 110, 0.56, 3, 0.85)
@@ -74,6 +95,36 @@ public enum SoundDesign {
             output.append(Float(min(1, max(-1, value))))
         }
         return output
+    }
+
+    private static func ballisticShot(for cue: SoundCue, sampleRate: Int) -> [Float]? {
+        let profile: (duration: Double, bass: Double, body: Double, crack: Double)
+        switch cue {
+        case .p9: profile = (0.23, 135, 0.40, 0.77)
+        case .m45: profile = (0.32, 90, 0.76, 0.59)
+        case .smg9: profile = (0.17, 146, 0.35, 0.67)
+        case .pdw57: profile = (0.18, 188, 0.23, 0.88)
+        case .ar556: profile = (0.25, 115, 0.50, 0.95)
+        case .ak762: profile = (0.30, 78, 0.82, 0.72)
+        default: return nil
+        }
+        let (duration, bass, body, crack) = profile
+        var seed: UInt64 = 0xD5A37F4A7C15
+        var previousNoise = 0.0
+        let count = Int(duration * Double(sampleRate))
+        return (0..<count).map { index in
+            let t = Double(index) / Double(sampleRate)
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1
+            let noise = Double((seed >> 40) & 0xFFFFFF) / Double(0xFFFFFF) * 2 - 1
+            let transient = (noise - previousNoise * 0.55) * crack * exp(-t * 95)
+            previousNoise = noise
+            let pressure = sin(2 * .pi * bass * t) * body * exp(-t * 46)
+            let tail = noise * 0.11 * exp(-t * 15)
+            let actionTime = max(0, t - 0.042)
+            let action = t > 0.042 ? sin(2 * .pi * 1400 * actionTime) * 0.095 * exp(-actionTime * 180) : 0
+            let envelope = min(1, t / 0.0007) * min(1, (duration - t) / 0.025)
+            return Float(tanh((transient + pressure + tail + action) * envelope))
+        }
     }
 
     private static func loop(for cue: SoundCue, sampleRate: Int) -> [Float] {

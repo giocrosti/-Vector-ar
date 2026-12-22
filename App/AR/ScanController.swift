@@ -397,6 +397,9 @@ final class ScanController: ObservableObject {
 
     func endFire() { practiceSession.endFire() }
 
+    func switchWeapon() { practiceSession.switchWeapon() }
+    func toggleBurst() { practiceSession.toggleBurst() }
+
     func reloadWeapon() { practiceSession.reloadWeapon() }
 
     func activateBonus() { practiceSession.activateBonus() }

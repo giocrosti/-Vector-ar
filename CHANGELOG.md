@@ -1,5 +1,9 @@
 # Changelog
 
+## Fase 4 · Otto armi
+
+Due pistole, quattro automatiche e due laser. Aggiunti doppio equipaggiamento, rinculo deterministico, ricarica tattica, audio stereo, aptica e modelli USDZ con ripiego procedurale. Migrazione dei salvataggi 0.12.3.
+
 ## Revisione del combattimento · fase 3 — Danni visibili
 
 La vita visiva comprende scudo e scafo. Numeri e barre derivano dalle differenze effettive prima e dopo il tiro. Il contraccolpo passa dalla verifica geometrica e la caduta conserva il modello senza bersaglio attivo.

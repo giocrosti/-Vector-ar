@@ -53,7 +53,7 @@ struct ShotResolver {
     }
 
     func contact(origin: SIMD3<Float>, direction: SIMD3<Float>, range: Float,
-                 probe: inout GameplayMetrics.ShotProbe) -> Ballistics.Contact {
+                 probe: inout GameplayMetrics.ShotProbe, excluding: Set<Int> = []) -> Ballistics.Contact {
         let surface = world.raycast(origin: origin, direction: direction, length: range)
         let identity = simd_quatf(angle: 0, axis: [0, 1, 0])
         let hits = scene.convexCast(convexShape: bullet, fromPosition: origin, fromOrientation: identity,
@@ -65,14 +65,14 @@ struct ShotResolver {
             distances[id] = min(distances[id] ?? .infinity, hit.distance)
         }
         return Ballistics.contact(origin: origin, direction: direction, range: range,
-            targets: targets, castDistances: distances, surface: surface, tuning: tuning, probe: &probe)
+            targets: excluding.isEmpty ? targets : targets.filter { !excluding.contains($0.id) }, castDistances: distances, surface: surface, tuning: tuning, probe: &probe)
     }
 
     func aimDirection(origin: SIMD3<Float>, forward: SIMD3<Float>, weapon: WeaponKind,
                       aiming: Bool) -> SIMD3<Float> {
         guard tuning.aimAssistDegrees > 0 else { return forward }
         var probe = GameplayMetrics.ShotProbe()
-        let range = weapon.configuration.range
+        let range = tuning.spec(weapon).range
         if contact(origin: origin, direction: forward, range: range, probe: &probe).targetID != nil {
             return forward
         }
@@ -90,31 +90,24 @@ struct ShotResolver {
         return direction
     }
 
-    func resolve(origin: SIMD3<Float>, forward: SIMD3<Float>, weapon: WeaponKind,
-                 damage: Float, aiming: Bool, phase: Float, sample: Float) -> Resolution {
-        let configuration = weapon.configuration
-        let aim = aimDirection(origin: origin, forward: forward, weapon: weapon, aiming: aiming)
-        let directions = Ballistics.rays(for: weapon, forward: aim, aiming: aiming, phase: phase, sample: sample)
+    func resolve(origin: SIMD3<Float>, forward: SIMD3<Float>, spec: WeaponSpec,
+                 aiming: Bool, right: SIMD3<Float>, up: SIMD3<Float>, spread: SIMD2<Float>) -> Resolution {
+        let aim = aimDirection(origin: origin, forward: forward, weapon: spec.id, aiming: aiming)
+        let direction = Ballistics.direction(aim, right: right, up: up, angles: spread)
         var rays: [RayImpact] = []
         var impacts: [ShotImpact] = []
         var probe = GameplayMetrics.ShotProbe()
-        for direction in directions {
-            let contact = contact(origin: origin, direction: direction, range: configuration.range, probe: &probe)
-            let distance = contact.distance ?? configuration.range
+        var excluded = Set<Int>()
+        for _ in 0..<spec.penetration {
+            let contact = self.contact(origin: origin, direction: direction, range: spec.range,
+                                       probe: &probe, excluding: excluded)
+            let distance = contact.distance ?? spec.range
             let end = origin + direction * distance
             rays.append(RayImpact(direction: direction, endpoint: end, contact: contact))
-            if let id = contact.targetID {
-                impacts.append(ShotImpact(targetID: id, damage: damage * configuration.damageMultiplier(at: distance),
-                                          distance: distance))
-            }
-            guard configuration.blastRadius > 0, contact.distance != nil else { continue }
-            for nearby in targets where nearby.id != contact.targetID && nearby.visible {
-                let separation = simd_distance(nearby.center, end)
-                guard separation <= configuration.blastRadius,
-                      world.clear(end - direction * 0.025, nearby.center) else { continue }
-                impacts.append(ShotImpact(targetID: nearby.id,
-                    damage: damage * (1 - 0.5 * separation / configuration.blastRadius), distance: distance))
-            }
+            guard let id = contact.targetID else { break }
+            impacts.append(ShotImpact(targetID: id, damage: spec.damage * spec.damageMultiplier(at: distance),
+                                      distance: distance))
+            excluded.insert(id)
         }
         return Resolution(rays: rays, impacts: impacts, probe: probe)
     }

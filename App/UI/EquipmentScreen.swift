@@ -1,35 +1,37 @@
-﻿import SwiftUI
+import SwiftUI
 import VectorARCore
 
 struct EquipmentScreen: View {
     @ObservedObject private var preferences = GamePreferences.shared
+    @ObservedObject private var store = TuningStore.shared
     var body: some View {
         List {
-            ForEach(WeaponKind.allCases, id: \.self) { weapon in
-                Button { preferences.selectedWeapon = weapon } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(weapon.label).font(.headline)
-                            Text(description(weapon)).font(.caption).foregroundStyle(.cyan)
-                            Text("Danno \(Int(TuningStore.shared.tuning.weapon(weapon).damage)) · Caricatore \(TuningStore.shared.tuning.weapon(weapon).magazineCapacity) · Portata \(weapon.configuration.range, specifier: "%.1f") m")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text("Cadenza \(weapon.configuration.shotsPerSecond, specifier: "%.1f")/s · Ricarica \(weapon.configuration.reloadDuration, specifier: "%.1f") s")
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if preferences.selectedWeapon == weapon { Image(systemName: "checkmark.circle.fill").foregroundStyle(.cyan) }
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
-            }
+            Text("Parti con \(preferences.selectedWeapon.label). In partita puoi passare all’altra arma.")
+                .font(.subheadline)
+            section(primary: false)
+            section(primary: true)
         }.navigationTitle("Equipaggiamento")
     }
 
-    private func description(_ weapon: WeaponKind) -> String {
-        switch weapon {
-        case .pulse: "Impulso preciso a tiro singolo"
-        case .flux: "Fuoco automatico a pressione continua"
-        case .nova: "Impulso ad alta energia con carica"
-        case .arc: "Scarica a corto raggio"
+    private func section(primary: Bool) -> some View {
+        Section(primary ? "Primaria" : "Secondaria") {
+            ForEach(WeaponKind.allCases.filter { $0.primary == primary }, id: \.self) { kind in
+                let spec = store.tuning.spec(kind)
+                let selected = kind == (primary ? preferences.primary : preferences.secondary)
+                Button { preferences.selectedWeapon = kind } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(kind.label).font(.headline)
+                            Text("\(Int(spec.rpm.rounded())) colpi/min · \(spec.magazineCapacity)\(spec.chamber ? "+1" : "") colpi · \(Int(spec.damage)) danni")
+                                .font(.caption.bold()).foregroundStyle(.cyan)
+                            Text("Ricarica \(spec.tacticalReload, specifier: "%.1f") / \(spec.reloadDuration, specifier: "%.1f") s · Rinculo \(spec.recoil, specifier: "%.2f")°")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.cyan) }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("equipment." + kind.rawValue)
+            }
         }
     }
 }

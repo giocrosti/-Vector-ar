@@ -6,13 +6,13 @@ final class GameplayTuningTests: XCTestCase {
     func testDefaultsAndWeaponSpecificSettings() {
         var tuning = GameplayTuning()
         XCTAssertEqual(tuning.validated(), tuning)
-        XCTAssertEqual(tuning.weapon(.pulse), WeaponTuning(damage: 25, shotsPerSecond: 4, magazineCapacity: 16))
-        XCTAssertEqual(tuning.weapon(.flux).magazineCapacity, 40)
-        XCTAssertEqual(tuning.weapon(.nova).damage, 90)
-        XCTAssertEqual(tuning.weapon(.arc).damage, 14)
-        tuning.setWeapon(WeaponTuning(damage: 30, shotsPerSecond: 8, magazineCapacity: 12), for: .pulse)
-        XCTAssertEqual(tuning.weapon(.pulse).damage, 30)
-        XCTAssertEqual(tuning.weapon(.flux), GameplayTuning().weapon(.flux))
+        XCTAssertEqual(tuning.weapon(.lx1), WeaponTuning(damage: 24, shotsPerSecond: 4, magazineCapacity: 20))
+        XCTAssertEqual(tuning.weapon(.smg9).magazineCapacity, 30)
+        XCTAssertEqual(tuning.weapon(.lxc).damage, 90)
+        XCTAssertEqual(tuning.weapon(.ak762).damage, 24)
+        tuning.setWeapon(WeaponTuning(damage: 30, shotsPerSecond: 8, magazineCapacity: 12), for: .lx1)
+        XCTAssertEqual(tuning.weapon(.lx1).damage, 30)
+        XCTAssertEqual(tuning.weapon(.smg9), GameplayTuning().weapon(.smg9))
     }
 
     func testLegacyControlsAndHitboxLimits() throws {
@@ -43,7 +43,7 @@ final class GameplayTuningTests: XCTestCase {
         var tuning = GameplayTuning()
         tuning.droneSpeedMultiplier = 1.5
         tuning.aimAssistDegrees = 0
-        tuning.flux.magazineCapacity = 55
+        tuning.setWeapon(WeaponTuning(damage: 13, shotsPerSecond: 13, magazineCapacity: 55), for: .smg9)
         let decoded = try JSONDecoder().decode(GameplayTuning.self, from: JSONEncoder().encode(tuning))
         XCTAssertEqual(decoded.validated(), tuning)
     }
@@ -58,7 +58,7 @@ final class GameplayTuningTests: XCTestCase {
         tuning.aimAssistDegrees = 30
         tuning.maxActiveDrones = 2
         tuning.maxSimultaneousAttackers = 8
-        tuning.pulse = WeaponTuning(damage: .nan, shotsPerSecond: 0, magazineCapacity: 0)
+        tuning.setWeapon(WeaponTuning(damage: .nan, shotsPerSecond: 0, magazineCapacity: 0), for: .lx1)
         let result = tuning.validated()
         XCTAssertEqual(result.droneSpeedMultiplier, 1)
         XCTAssertEqual(result.droneAccelerationMultiplier, GameplayTuning.movementMultiplierRange.lowerBound)
@@ -67,9 +67,9 @@ final class GameplayTuningTests: XCTestCase {
         XCTAssertEqual(result.enemyAimErrorDegrees, 0)
         XCTAssertEqual(result.aimAssistDegrees, GameplayTuning.aimAssistRange.upperBound)
         XCTAssertEqual(result.maxSimultaneousAttackers, 2)
-        XCTAssertEqual(result.pulse.damage, 25)
-        XCTAssertEqual(result.pulse.shotsPerSecond, WeaponTuning.fireRateRange.lowerBound)
-        XCTAssertEqual(result.pulse.magazineCapacity, 1)
+        XCTAssertEqual(result.weapon(.lx1).damage, 24)
+        XCTAssertEqual(result.weapon(.lx1).shotsPerSecond, WeaponTuning.fireRateRange.lowerBound)
+        XCTAssertEqual(result.weapon(.lx1).magazineCapacity, 1)
         XCTAssertEqual(result.validated(), result)
         tuning.maxActiveDrones = 99
         XCTAssertEqual(tuning.validated().maxActiveDrones, GameplayTuning.activeDronesRange.upperBound)

@@ -60,7 +60,7 @@ public enum Ballistics {
         guard distance > 0.001, tuning.aimAssistDegrees > 0, tuning.assistRange > 0 else { return nil }
         let cosine = simd_dot(offset / distance, forward)
         let limit = tuning.aimAssistDegrees * (aiming ? tuning.adsAssistMultiplier : 1)
-            * (weapon == .flux ? tuning.autoAssistMultiplier : 1)
+            * (weapon.primary ? tuning.autoAssistMultiplier : 1)
             * min(1, tuning.assistRange / distance)
         let angle = acos(min(1, max(-1, cosine)))
         return angle <= limit * .pi / 180 ? angle : nil
@@ -73,16 +73,46 @@ public enum Ballistics {
         return simd_normalize(forward + tangent * tan(degrees * .pi / 180))
     }
 
-    public static func rays(for weapon: WeaponKind, forward: SIMD3<Float>, aiming: Bool,
-                            phase: Float, sample: Float) -> [SIMD3<Float>] {
-        let arc = weapon.configuration.dispersionDegrees * (aiming ? 0.5 : 1)
-        if weapon == .flux {
-            return [spread(forward, degrees: arc * sqrt(max(0, min(1, sample))), phase: phase)]
+    public struct Pattern: Sendable {
+        public private(set) var offset = SIMD2<Float>.zero
+        public private(set) var spread: Float = 0
+        private var elapsed: Float = 0
+        private var seed: UInt64
+
+        public init(seed: UInt64 = 0x564543544f52) { self.seed = seed }
+
+        private mutating func random() -> Float {
+            seed = seed &* 6364136223846793005 &+ 1
+            return Float(seed >> 40) / 16777216
         }
-        guard weapon == .arc else { return [forward] }
-        let count = weapon.configuration.pelletCount - 1
-        return [forward] + (0..<count).map { index in
-            spread(forward, degrees: arc, phase: phase + Float(index) * 2 * .pi / Float(count))
+
+        public mutating func update(dt: Float, spec: WeaponSpec) {
+            guard dt > 0 && dt.isFinite else { return }
+            elapsed += dt
+            spread = max(0, spread - dt * spec.spreadCap / spec.spreadRecovery)
+            let reduction = min(1, dt / spec.recovery)
+            offset *= 1 - reduction
+            if elapsed >= spec.recovery { offset = .zero }
         }
+
+        /// Only later rounds in a string disperse. The camera pose is never mutated.
+        public mutating func shot(spec: WeaponSpec, aiming: Bool, limit: Float) -> SIMD2<Float> {
+            let cone = spread == 0 ? 0 : (aiming ? spec.aimedSpread : spec.dispersionDegrees) + spread
+            let radius = sqrt(random()) * cone
+            let phase = random() * 2 * Float.pi
+            let scale: Float = aiming ? spec.adsReduction : 1
+            let horizontal = (random() * 2 - 1 + (spec.id == .ak762 ? 0.4 : 0)) * spec.drift
+            offset += SIMD2(horizontal, spec.recoil) * scale
+            offset = simd_clamp(offset, SIMD2(-limit, 0), SIMD2(repeating: limit))
+            spread = min(spec.spreadCap, spread + spec.growth * scale)
+            elapsed = 0
+            return SIMD2(cos(phase), sin(phase)) * radius
+        }
+    }
+
+    public static func direction(_ axis: SIMD3<Float>, right: SIMD3<Float>, up: SIMD3<Float>,
+                                 angles: SIMD2<Float>) -> SIMD3<Float> {
+        let radians = angles * (Float.pi / 180)
+        return simd_normalize(axis + right * tan(radians.x) + up * tan(radians.y))
     }
 }

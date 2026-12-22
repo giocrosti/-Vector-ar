@@ -77,9 +77,14 @@ struct TuningPanel: View {
             }
             ForEach(WeaponKind.allCases, id: \.self) { kind in
                 Section(kind.label) {
-                    slider(kind == .arc ? "Danni per raggio" : "Danni", value: weaponBinding(\.damage, for: kind), in: WeaponTuning.damageRange, step: 1)
+                    slider("Danni", value: weaponBinding(\.damage, for: kind), in: WeaponTuning.damageRange, step: 1)
                     slider("Colpi al secondo", value: weaponBinding(\.shotsPerSecond, for: kind), in: WeaponTuning.fireRateRange, step: 0.1)
                     integerSlider("Colpi nel caricatore", value: weaponBinding(\.magazineCapacity, for: kind), in: WeaponTuning.magazineRange)
+                    DisclosureGroup("Regolazioni avanzate") {
+                        ForEach(WeaponControl.allCases.filter { $0.applies(to: kind) }, id: \.self) { key in
+                            slider(key.spec.title, value: adjustment(key, kind), in: key.spec.range, step: key.spec.step)
+                        }
+                    }
                 }
             }
             Section {
@@ -118,6 +123,14 @@ struct TuningPanel: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    private func adjustment(_ key: WeaponControl, _ kind: WeaponKind) -> Binding<Float> {
+        Binding(get: { store.tuning.spec(kind)[keyPath: key.spec.path] }, set: { value in
+            var tuning = store.tuning
+            tuning.adjust(key, value: value, for: kind)
+            store.replace(with: tuning)
+        })
     }
 
     private func controlBinding(_ key: TuningControl) -> Binding<Float> {

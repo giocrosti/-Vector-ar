@@ -38,7 +38,11 @@ struct PracticeSnapshot: Equatable {
     var weaponEnergy: Float = 100
     var heat: Float = 0
     var shield: Float = 0
-    var weaponName = "Pulse"
+    var weaponName = "LX-1 Laser"
+    var spareName = ""
+    var switching = false
+    var canToggleBurst = false
+    var reticleOffset = SIMD2<Float>.zero
     var modeName = "Allenamento"
     var isSurvival = false
     var reloadRemaining: Float = 0
@@ -161,6 +165,7 @@ final class PracticeSession {
         lastDebug = -.infinity
         clearanceInFlight = false
         effects.connect(view)
+        rig.onBounce = { [weak self] point in self?.audio.play(.casing, at: point) }
         rig.connect(view, weapon: configuration.weapon, room: room)
         aimedID = nil
         stepIndex = 0
@@ -176,6 +181,8 @@ final class PracticeSession {
         settings = TuningStore.shared.tuning
         metrics = GameplayMetrics()
         rules = MatchRules(configuration: configuration, tuning: settings)
+        rules.automaticReload = preferences.automaticReload
+        rules.equipSpare(configuration.weapon.primary ? preferences.secondary : preferences.primary)
         historyRecorded = false
         state = PracticeSnapshot(active: true, message: "Cerco spazio libero verificato per i droni.")
         nextSpawnTime = 0
@@ -251,7 +258,7 @@ final class PracticeSession {
     func pauseForUnsafeTracking() {
         guard state.active, !state.paused, !rules.isFinished else { return }
         metrics.record("pause.tracking")
-        suspend(message: "Tracking o confini non sicuri. Fermati e riprendi quando lâ€™ambiente Ã¨ stabile.")
+        suspend(message: "Tracking o confini non sicuri. Fermati e riprendi quando l’ambiente è stabile.")
     }
 
     private func suspend(message: String) {
@@ -271,9 +278,12 @@ final class PracticeSession {
 
     func beginFire() {
         guard !blockedInput, state.active, !state.paused, !rules.isFinished, !fireHeld else { return }
+        guard rules.switchRemaining == 0 else { return }
+        if rules.needsReload { feedback(.emptyClick); return }
         fireHeld = true
-        if rules.configuration.weapon == .nova {
+        if rules.configuration.weapon == .lxc {
             rules.beginCharge()
+            if rules.isCharging { feedback(.charging) }
             publish()
         } else {
             submitShot()
@@ -282,23 +292,38 @@ final class PracticeSession {
 
     func endFire() {
         let held = fireHeld
+        if rules.burstRemaining == 0 { haptics.stopAutomatic() }
         fireHeld = false
-        guard held, rules.configuration.weapon == .nova else { publish(); return }
+        guard held, rules.configuration.weapon == .lxc else { publish(); return }
         if rules.canFire { submitShot() }
-        else { rules.cancelCharge(); state.message = "Carica Nova interrotta."; publish() }
+        else { rules.cancelCharge(); state.message = "Carica LX-C interrotta."; publish() }
     }
 
-    /// Also used by the accessibility action, which can charge Nova without a hold gesture.
+    /// Also used by the accessibility action, which can charge LX-C without a hold gesture.
     func fire() {
         guard state.active, !state.paused, !rules.isFinished else { return }
-        if rules.configuration.weapon == .nova && !rules.canFire {
+        if rules.configuration.weapon == .lxc && !rules.canFire {
             guard rules.canBeginCharge else { return }
             accessibilityCharge = true
             rules.beginCharge()
+            if rules.isCharging { feedback(.charging) }
             publish()
         } else {
             submitShot()
         }
+    }
+
+    func switchWeapon() {
+        guard state.active, !state.paused else { return }
+        cancelInput()
+        rules.switchWeapon()
+        publish()
+    }
+
+    func toggleBurst() {
+        guard state.active, !state.paused else { return }
+        rules.toggleBurst()
+        publish()
     }
 
     func reloadWeapon() {
@@ -308,7 +333,7 @@ final class PracticeSession {
         rules.cancelCharge()
         let previous = rules.reloadRemaining
         rules.reload()
-        if rules.reloadRemaining > previous { feedback(.reload) }
+        if rules.reloadRemaining > previous { haptics.stopAutomatic(); feedback(.reload) }
         publish()
     }
 
@@ -335,24 +360,28 @@ final class PracticeSession {
             origin = ray.origin
             forward = simd_normalize(ray.direction)
         }
-        guard rules.fire() else { return }
+        let aimedForward = recoilRay(forward: forward, matrix: transform)
+        guard rules.fire(aiming: aiming) else { return }
         let weapon = rules.configuration.weapon
         let offset = transform * SIMD4<Float>(0.12, -0.10, -0.35, 1)
         let fallback = SIMD3(offset.x, offset.y, offset.z)
         let muzzle = rig.muzzlePosition ?? fallback
         let start = simd_length(simd_cross(muzzle - origin, forward)) > 0.025 ? muzzle : fallback
         state.shotSequence += 1
-        rig.fire()
+        rig.fire(empty: rules.needsReload)
         feedback(.weapon(weapon), at: start)
         let resolver = ShotResolver(view: view, world: world, drones: Array(drones.values), tuning: settings)
-        let shot = resolver.resolve(origin: origin, forward: forward, weapon: weapon, damage: rules.weaponDamage,
-            aiming: aiming, phase: Float.random(in: 0...2 * .pi), sample: Float.random(in: 0...1))
+        let rotation = simd_quatf(transform)
+        let shot = resolver.resolve(origin: origin, forward: aimedForward, spec: rules.spec, aiming: aiming,
+            right: rotation.act([1,0,0]), up: rotation.act([0,1,0]), spread: rules.shotSpread)
         let impacts = shot.impacts
         for ray in shot.rays {
             let end = ray.endpoint
             let hit = ray.contact.distance != nil
             metrics.record("registration.\(ray.contact.registration)")
-            effects.beam(origin: start, direction: end - start, distance: simd_distance(start, end), weapon: weapon)
+            if rules.spec.tracerInterval > 0 && state.shotSequence.isMultiple(of: rules.spec.tracerInterval) {
+                effects.beam(origin: start, direction: end - start, distance: simd_distance(start, end), weapon: weapon)
+            }
             if hit { effects.impact(at: end, blocked: ray.contact.targetID == nil) }
             noteDebugShot(DebugShotData(start: start, end: end, result: ray.result, hasImpact: hit))
         }
@@ -382,14 +411,14 @@ final class PracticeSession {
                 let ray = shot.rays.first { $0.contact.targetID == id }
                 let point = ray?.endpoint ?? drone.position
                 presentation.record(id: id, feedback: damage, time: simulationTime, point: drone.position)
-                drone.flashHit(at: point, laser: weapon == .pulse || weapon == .nova, shield: damage.shieldDamage > 0,
+                drone.flashHit(at: point, laser: weapon == .lx1 || weapon == .lxc, shield: damage.shieldDamage > 0,
                                brokeShield: damage.brokeShield, reduced: effects.reduced, hullDamaged: damage.hullDamage > 0)
                 if damage.hullDamage > 0 { audio.play(.hit, at: point) }
                 if damage.shieldDamage > 0 { audio.play(damage.brokeShield ? .shieldBreak : .shieldImpact, at: point) }
                 if logical != nil {
                     drone.autonomy.updateHealth(damage.hull + damage.shield, wasHit: true)
                     if rules.speedMultiplier > 0 {
-                        drone.steering.queueHit(direction: ray?.direction ?? forward, distance: settings.pushDistance,
+                        drone.steering.queueHit(direction: ray?.direction ?? forward, distance: rules.spec.push,
                                                duration: settings.tiltDuration)
                     }
                 } else {
@@ -405,7 +434,14 @@ final class PracticeSession {
         publish()
     }
 
+    private func recoilRay(forward: SIMD3<Float>, matrix: simd_float4x4) -> SIMD3<Float> {
+        let rotation = simd_quatf(matrix)
+        return Ballistics.direction(forward, right: rotation.act([1,0,0]), up: rotation.act([0,1,0]),
+                                    angles: rules.pattern.offset)
+    }
+
     private func cancelInput() {
+        haptics.stopAutomatic()
         fireHeld = false
         accessibilityCharge = false
         rules.cancelCharge()
@@ -451,9 +487,18 @@ final class PracticeSession {
             stepIndex += 1
             simulationTime += SimulationClock.step
             presentation.advance(now: simulationTime, dt: dt, world: world, tuning: settings, effects: effects, audio: audio)
+            let previousWeapon = rules.configuration.weapon
+            let releasingSlide = rules.reloadRemaining > 0 && rules.needsReload && rules.spec.round == .hitscan
             rules.update(deltaTime: dt)
+            if previousWeapon != rules.configuration.weapon {
+                rig.connect(view, weapon: rules.configuration.weapon, room: world as? VirtualRoom)
+            }
+            if releasingSlide && rules.reloadRemaining == 0 && previousWeapon == rules.configuration.weapon { feedback(.slide) }
             if rules.isFinished { finishMatch(); return }
-            if rules.configuration.weapon == .flux && fireHeld && rules.canFire { submitShot() }
+            if rules.canFire && (rules.burstRemaining > 0 || (rules.spec.mode == .auto && !rules.burstMode && fireHeld)) {
+                submitShot()
+                if !fireHeld && rules.burstRemaining == 0 { haptics.stopAutomatic() }
+            }
             if accessibilityCharge && rules.canFire { accessibilityCharge = false; submitShot() }
             spawn(camera: to, forward: forward, view: view, world: world)
             cameraVelocity += ((to - from) / dt - cameraVelocity) * 0.16
@@ -482,7 +527,7 @@ final class PracticeSession {
         let rendered = ProcessInfo.processInfo.systemUptime
         metrics.recordSimulation(milliseconds: (rendered - started) * 1000)
         rig.update(deltaTime: dt * Float(steps), aiming: aiming, reloadProgress: rules.reloadProgress,
-                   reloading: rules.reloadRemaining > 0)
+                   reloading: rules.reloadRemaining > 0, switching: rules.switchProgress)
         updatePickup(view: view, camera: camera, forward: forward, world: world)
         audio.updateListener(transform)
         audio.setWave(rules.wave)
@@ -499,13 +544,18 @@ final class PracticeSession {
         let reticleAxis = reticleMatrix.columns.2
         let reticleRay = world is VirtualRoom ? nil : view.ray(through: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
         let reticleOrigin = reticleRay?.origin ?? camera
-        let reticleForward = simd_normalize(reticleRay?.direction ?? -SIMD3(reticleAxis.x, reticleAxis.y, reticleAxis.z))
+        let centerForward = simd_normalize(reticleRay?.direction ?? -SIMD3(reticleAxis.x, reticleAxis.y, reticleAxis.z))
+        let reticleForward = recoilRay(forward: centerForward, matrix: reticleMatrix)
+        if rules.pattern.offset == .zero { state.reticleOffset = .zero }
+        else if let pixel = view.project(reticleOrigin + reticleForward * 3) {
+            state.reticleOffset = SIMD2(Float(pixel.x - view.bounds.midX), Float(pixel.y - view.bounds.midY))
+        }
         let weapon = rules.configuration.weapon
         let resolver = ShotResolver(view: view, world: world, drones: Array(drones.values), tuning: settings)
         let reticleAim = resolver.aimDirection(origin: reticleOrigin, forward: reticleForward, weapon: weapon, aiming: aiming)
         var reticleProbe = GameplayMetrics.ShotProbe()
         aimedID = resolver.contact(origin: reticleOrigin, direction: reticleAim,
-                                  range: weapon.configuration.range, probe: &reticleProbe).targetID
+                                  range: rules.spec.range, probe: &reticleProbe).targetID
         let onTarget = aimedID != nil
         if simulationTime - lastHUD >= 0.05 || state.onTarget != onTarget {
             state.onTarget = onTarget
@@ -926,10 +976,14 @@ final class PracticeSession {
         state.needsReload = rules.needsReload
         state.incomingShots = projectiles.count
         state.attackWarning = !projectiles.isEmpty || drones.values.contains { $0.attackDeadline != nil }
-        state.weaponMode = switch rules.configuration.weapon {
-        case .pulse, .arc: "Tiro singolo"
-        case .flux: "Automatico"
-        case .nova: "Carica"
+        state.spareName = rules.spare?.label ?? ""
+        state.switching = rules.switchRemaining > 0
+        state.canToggleBurst = rules.spec.burst != nil
+        state.weaponMode = switch rules.spec.mode {
+        case .semi: "Tiro singolo"
+        case .auto: rules.burstMode ? "Raffica ×3" : "Automatico"
+        case .charge: "Carica"
+        case .burst(let count): "Raffica ×\(count)"
         }
         state.overheated = rules.isOverheated
         state.wave = rules.wave

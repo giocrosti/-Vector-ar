@@ -1,5 +1,12 @@
 # Guida ai test
 
+## Fase 4 · Armi su iPhone
+
+- Prova le otto armi in orizzontale. Con P9 e M45 mantieni il dito premuto e verifica un solo colpo. Con AR-556 passa da automatico a raffica e conta tre colpi. Con LX-C interrompi la carica e poi completala contro due droni allineati.
+- Abbassa leggermente il telefono per compensare il rinculo. Controlla che il tiro segua il reticolo. Cambia arma due volte e confronta i colpi residui.
+- P9 con colpi residui deve tornare a 18 in 1,4 s, a vuoto a 17 in 1,9 s. Disabilita la ricarica automatica e verifica click a vuoto, carrello aperto, cambio caricatore e rilascio.
+- Verifica caricamento USDZ, vampa, bossoli sul pavimento, vibrazioni durante la raffica e silenzio al rilascio. Nessun bossolo sui laser.
+
 ## Revisione del combattimento · fase 3 — Danni visibili
 
 Controlla barra e scia ritardata, numero blu sullo scudo, segno di rottura e X rossa. Ripeti in profilo minimo e Riduci effetti. Disattiva solo i numeri e verifica che le barre restino. Confronta spinta, caduta, rotore, suoni e vibrazione su tutti i tipi di drone.

@@ -25,12 +25,12 @@ final class BallisticsTests: XCTestCase {
         tuning.adsAssistMultiplier = 1.25
         tuning.autoAssistMultiplier = 0.7
         let offset = SIMD3<Float>(0.35, 0, -3)
-        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .pulse, aiming: false))
-        XCTAssertNotNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .pulse, aiming: true))
-        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .flux, aiming: true))
-        XCTAssertNil(Ballistics.assistAngle(to: offset * 4, forward: forward, tuning: tuning, weapon: .pulse, aiming: true))
+        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .lx1, aiming: false))
+        XCTAssertNotNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .lx1, aiming: true))
+        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .smg9, aiming: true))
+        XCTAssertNil(Ballistics.assistAngle(to: offset * 4, forward: forward, tuning: tuning, weapon: .lx1, aiming: true))
         tuning.aimAssistDegrees = 0
-        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .pulse, aiming: true))
+        XCTAssertNil(Ballistics.assistAngle(to: offset, forward: forward, tuning: tuning, weapon: .lx1, aiming: true))
     }
 
     func testSweepUsesScaledRadiusAndSurfaceTolerance() throws {
@@ -71,13 +71,18 @@ final class BallisticsTests: XCTestCase {
         XCTAssertEqual(blocked.registration, "surface")
     }
 
-    func testArcAndFluxSpread() {
-        let arc = Ballistics.rays(for: .arc, forward: forward, aiming: false, phase: 0, sample: 1)
-        XCTAssertEqual(arc.count, 7)
-        XCTAssertEqual(arc.first, forward)
-        XCTAssertLessThan(WeaponKind.arc.configuration.damageMultiplier(at: 7), 1)
-        let flux = Ballistics.rays(for: .flux, forward: forward, aiming: true, phase: 0, sample: 1)
-        XCTAssertEqual(flux.count, 1)
-        XCTAssertGreaterThan(simd_dot(flux[0], forward), 0.9998)
+    func testSeededRecoilSpreadAndRecovery() {
+        let spec = WeaponKind.ak762.configuration
+        var first = Ballistics.Pattern(seed: 47)
+        var second = first
+        XCTAssertEqual(first.shot(spec: spec, aiming: false, limit: 10), .zero)
+        XCTAssertEqual(second.shot(spec: spec, aiming: false, limit: 10), .zero)
+        XCTAssertGreaterThan(first.offset.y, 0)
+        let spread = first.shot(spec: spec, aiming: false, limit: 10)
+        XCTAssertEqual(second.shot(spec: spec, aiming: false, limit: 10), spread)
+        XCTAssertNotEqual(spread, .zero)
+        first.update(dt: 0.5, spec: spec)
+        XCTAssertEqual(first.offset, .zero)
+        XCTAssertEqual(first.spread, 0)
     }
 }

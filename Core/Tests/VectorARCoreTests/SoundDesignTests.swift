@@ -16,8 +16,22 @@ final class SoundDesignTests: XCTestCase {
         let pulse = SoundDesign.samples(for: .pulse, sampleRate: 8_000)
         XCTAssertEqual(pulse, SoundDesign.samples(for: .pulse, sampleRate: 8_000))
         XCTAssertNotEqual(pulse, SoundDesign.samples(for: .flux, sampleRate: 8_000))
-        XCTAssertEqual(SoundCue.weapon(.nova), .nova)
+        XCTAssertEqual(SoundCue.weapon(.lxc), .lxc)
         XCTAssertTrue(SoundDesign.samples(for: .hit, sampleRate: 0).isEmpty)
+    }
+
+    func testPhaseFourWeaponChannelHasDistinctFallbacks() {
+        let cues = WeaponKind.allCases.map { SoundCue.weapon($0) }
+        XCTAssertEqual(cues.count, 8)
+        XCTAssertEqual(Set(cues).count, 8)
+        XCTAssertTrue(cues.allSatisfy(\.usesWeaponChannel))
+        let signatures = cues.map { SoundDesign.samples(for: $0, sampleRate: 8_000) }
+        XCTAssertEqual(Set(signatures).count, 8)
+        XCTAssertTrue(SoundCue.emptyClick.usesWeaponChannel)
+        XCTAssertTrue(SoundCue.slide.usesWeaponChannel)
+        XCTAssertTrue(SoundCue.casing.usesWeaponChannel)
+        XCTAssertFalse(SoundCue.confirmed.usesWeaponChannel)
+        XCTAssertFalse(SoundCue.shieldImpact.usesWeaponChannel)
     }
 
     func testDroneLoopsAndMusicStemsShareStableDurations() {

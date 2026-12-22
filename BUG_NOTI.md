@@ -1,5 +1,9 @@
 # Problemi noti e verifiche aperte
 
+## Verifica della fase 2
+
+Il processo 50888377417 è stato annullato al limite di 30 minuti. Verifiche cumulative nelle fasi successive, limite portato a 50 minuti.
+
 - [Prima misura statica](https://github.com/giocrosti/-Vector-ar/actions/runs/50877618844) con Pulse a 3 m sul simulatore, 0/10 e scafo al 100%. Fallita anche la chiusura dell’app prima di testSetupAndScanner. La verifica successiva distingue i contatti trigger dalle intersezioni geometriche di recupero.
 
 - [Seconda misura statica](https://github.com/giocrosti/-Vector-ar/actions/runs/50880042522) interrotta al cambio di bersaglio con 8/8, zero contatti trigger e otto recuperi. XCTest ha superato i 15 s leggendo più volte la gerarchia anche se lo stato successivo era pronto. Il test campiona una sola lettura per tentativo e omette solo il disegno software di supporto. La scena RealityKit e la prova separata delle schermate restano attive.

@@ -51,10 +51,8 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
     }
     public var maxActiveDrones: Int = 4
 
-    public var pulse = WeaponTuning(damage: 25, shotsPerSecond: 4, magazineCapacity: 16)
-    public var flux = WeaponTuning(damage: 12, shotsPerSecond: 9, magazineCapacity: 40)
-    public var nova = WeaponTuning(damage: 90, shotsPerSecond: 1, magazineCapacity: 5)
-    public var arc = WeaponTuning(damage: 14, shotsPerSecond: 1.4, magazineCapacity: 6)
+    private var weapons: [String: WeaponTuning] = [:]
+    private var adjustments: [String: [String: Float]]?
 
     public var hitboxScale: Float { get { self[.hitboxScale] } set { self[.hitboxScale] = newValue } }
     public var meshTolerance: Float { get { self[.meshTolerance] } set { self[.meshTolerance] = newValue } }
@@ -115,7 +113,6 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
     public var damageDuration: Float { get { self[.damageDuration] } set { self[.damageDuration] = newValue } }
     public var flashDuration: Float { get { self[.flashDuration] } set { self[.flashDuration] = newValue } }
     public var markerDuration: Float { get { self[.markerDuration] } set { self[.markerDuration] = newValue } }
-    public var pushDistance: Float { get { self[.pushDistance] } set { self[.pushDistance] = newValue } }
     public var tiltDuration: Float { get { self[.tiltDuration] } set { self[.tiltDuration] = newValue } }
     public var fallDuration: Float { get { self[.fallDuration] } set { self[.fallDuration] = newValue } }
     public var scorchDuration: Float { get { self[.scorchDuration] } set { self[.scorchDuration] = newValue } }
@@ -124,23 +121,73 @@ public struct GameplayTuning: Codable, Sendable, Equatable {
     public var smokeHealth: Float { get { self[.smokeHealth] } set { self[.smokeHealth] = newValue } }
     public var criticalHealth: Float { get { self[.criticalHealth] } set { self[.criticalHealth] = newValue } }
     public var minimumSparks: Float { get { self[.minimumSparks] } set { self[.minimumSparks] = newValue } }
+    public var swapDuration: Float { get { self[.swapDuration] } set { self[.swapDuration] = newValue } }
+    public var recoilCap: Float { get { self[.recoilCap] } set { self[.recoilCap] = newValue } }
     public init() {}
 
     public func weapon(_ kind: WeaponKind) -> WeaponTuning {
-        switch kind {
-        case .pulse: pulse
-        case .flux: flux
-        case .nova: nova
-        case .arc: arc
-        }
+        if let stored = weapons[kind.rawValue] { return stored }
+        let spec = kind.configuration
+        return WeaponTuning(damage: spec.damage, shotsPerSecond: spec.shotsPerSecond, magazineCapacity: spec.magazineCapacity)
     }
 
     public mutating func setWeapon(_ value: WeaponTuning, for kind: WeaponKind) {
-        switch kind {
-        case .pulse: pulse = value
-        case .flux: flux = value
-        case .nova: nova = value
-        case .arc: arc = value
+        let base = kind.configuration
+        let fallback = WeaponTuning(damage: base.damage, shotsPerSecond: base.shotsPerSecond, magazineCapacity: base.magazineCapacity)
+        weapons[kind.rawValue] = value == fallback ? nil : value
+    }
+
+    public func spec(_ kind: WeaponKind) -> WeaponSpec {
+        var spec = kind.configuration
+        let config = weapon(kind)
+        spec.damage = config.damage
+        spec.magazineCapacity = config.magazineCapacity
+        spec.rpm = config.shotsPerSecond * 60
+        if let values = adjustments?[kind.rawValue] {
+            for (name, value) in values {
+                guard let key = WeaponControl(rawValue: name), key.applies(to: kind) else { continue }
+                let control = key.spec
+                spec[keyPath: control.path] = bounded(value, control.range, fallback: spec[keyPath: control.path])
+            }
+        }
+        return spec
+    }
+
+    public mutating func adjust(_ control: WeaponControl, value: Float, for kind: WeaponKind) {
+        if adjustments == nil { adjustments = [:] }
+        let info = control.spec
+        adjustments?[kind.rawValue, default: [:]][control.rawValue] = bounded(value, info.range, fallback: kind.configuration[keyPath: info.path])
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case droneSpeedMultiplier, droneAccelerationMultiplier, enemyFireRateMultiplier, enemyProjectileSpeedMultiplier, enemyAimErrorDegrees, maxSimultaneousAttackers, aimAssistDegrees, maxActiveDrones
+        case controls, weapons, adjustments
+    }
+    private enum Legacy: String, CodingKey, CaseIterable { case pulse, flux, nova, arc }
+
+    public init(from decoder: Decoder) throws {
+        self.init()
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        droneSpeedMultiplier = try data.decodeIfPresent(Float.self, forKey: .droneSpeedMultiplier) ?? droneSpeedMultiplier
+        droneAccelerationMultiplier = try data.decodeIfPresent(Float.self, forKey: .droneAccelerationMultiplier) ?? droneAccelerationMultiplier
+        enemyFireRateMultiplier = try data.decodeIfPresent(Float.self, forKey: .enemyFireRateMultiplier) ?? enemyFireRateMultiplier
+        enemyProjectileSpeedMultiplier = try data.decodeIfPresent(Float.self, forKey: .enemyProjectileSpeedMultiplier) ?? enemyProjectileSpeedMultiplier
+        enemyAimErrorDegrees = try data.decodeIfPresent(Float.self, forKey: .enemyAimErrorDegrees) ?? enemyAimErrorDegrees
+        maxSimultaneousAttackers = try data.decodeIfPresent(Int.self, forKey: .maxSimultaneousAttackers) ?? maxSimultaneousAttackers
+        aimAssistDegrees = try data.decodeIfPresent(Float.self, forKey: .aimAssistDegrees) ?? aimAssistDegrees
+        maxActiveDrones = try data.decodeIfPresent(Int.self, forKey: .maxActiveDrones) ?? maxActiveDrones
+        controls = try data.decodeIfPresent([String: Float].self, forKey: .controls)
+        adjustments = try data.decodeIfPresent([String: [String: Float]].self, forKey: .adjustments)
+        if let saved = try? data.nestedContainer(keyedBy: WeaponKind.self, forKey: .weapons) {
+            for key in saved.allKeys {
+                if let item = try? saved.decode(WeaponTuning.self, forKey: key) { setWeapon(item, for: key) }
+            }
+        }
+        let old = try decoder.container(keyedBy: Legacy.self)
+        for key in Legacy.allCases {
+            guard let kind = WeaponKind.migration[key.rawValue], weapons[kind.rawValue] == nil,
+                  let item = try? old.decode(WeaponTuning.self, forKey: key) else { continue }
+            setWeapon(item, for: kind)
         }
     }
 

@@ -7,13 +7,18 @@ import VectorARCore
 final class GameAudio {
     private let preferences = GamePreferences.shared
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    private let weaponFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
     private var buffers: [SoundCue: AVAudioPCMBuffer] = [:]
+    private var weaponBuffers: [SoundCue: [AVAudioPCMBuffer]] = [:]
     private var engine: AVAudioEngine?
     private var environment: AVAudioEnvironmentNode?
     private var confirmation: AVAudioPlayerNode?
     private var ambient: AVAudioPlayerNode?
     private var tension: AVAudioPlayerNode?
     private var voices: [AVAudioPlayerNode] = []
+    private var weaponVoices: [AVAudioPlayerNode] = []
+    private var weaponPitch: [AVAudioUnitVarispeed] = []
+    private var nextWeaponVoice = 0
     private var droneVoices: [AVAudioPlayerNode] = []
     private var droneAssignments: [Int: Int] = [:]
     private var nextVoice = 0
@@ -62,6 +67,22 @@ final class GameAudio {
             newEngine.attach(tick)
             newEngine.connect(tick, to: newEngine.mainMixerNode, format: format)
             confirmation = tick
+            let weaponNodes = (0..<6).map { _ in AVAudioPlayerNode() }
+            let pitches = (0..<6).map { _ in AVAudioUnitVarispeed() }
+            let weaponMixer = AVAudioMixerNode()
+            let weaponReverb = AVAudioUnitReverb()
+            weaponReverb.loadFactoryPreset(.smallRoom)
+            weaponReverb.wetDryMix = 7
+            newEngine.attach(weaponMixer)
+            newEngine.attach(weaponReverb)
+            newEngine.connect(weaponMixer, to: weaponReverb, format: weaponFormat)
+            newEngine.connect(weaponReverb, to: newEngine.mainMixerNode, format: weaponFormat)
+            for (node, pitch) in zip(weaponNodes, pitches) {
+                newEngine.attach(node)
+                newEngine.attach(pitch)
+                newEngine.connect(node, to: pitch, format: weaponFormat)
+                newEngine.connect(pitch, to: weaponMixer, format: weaponFormat)
+            }
             let background = AVAudioPlayerNode()
             let risingMusic = AVAudioPlayerNode()
             newEngine.attach(background)
@@ -69,13 +90,27 @@ final class GameAudio {
             newEngine.connect(background, to: newEngine.mainMixerNode, format: format)
             newEngine.connect(risingMusic, to: newEngine.mainMixerNode, format: format)
             if buffers.isEmpty {
-                for cue in SoundCue.allCases { buffers[cue] = loadBuffer(cue) ?? makeBuffer(cue) }
+                for cue in SoundCue.allCases where !cue.usesWeaponChannel {
+                    buffers[cue] = loadBuffer(cue.rawValue, format: format) ?? makeBuffer(cue, format: format)
+                }
+            }
+            if weaponBuffers.isEmpty {
+                for cue in SoundCue.allCases where cue.usesWeaponChannel {
+                    let variants = (1...3).compactMap {
+                        loadBuffer("\(cue.rawValue)_\($0)", format: weaponFormat)
+                    }
+                    weaponBuffers[cue] = variants.isEmpty
+                        ? makeBuffer(cue, format: weaponFormat).map { [$0] }
+                        : variants
+                }
             }
             newEngine.prepare()
             try newEngine.start()
             engine = newEngine
             environment = newEnvironment
             voices = nodes
+            weaponVoices = weaponNodes
+            weaponPitch = pitches
             droneVoices = droneNodes
             ambient = background
             tension = risingMusic
@@ -123,8 +158,20 @@ final class GameAudio {
     }
 
     func play(_ cue: SoundCue, at position: SIMD3<Float>? = nil) {
-        guard !cue.isLoop, preferences.audioEnabled, engine?.isRunning == true,
-              let buffer = buffers[cue], !voices.isEmpty else { return }
+        guard !cue.isLoop, preferences.audioEnabled, engine?.isRunning == true else { return }
+        if cue.usesWeaponChannel {
+            guard let buffer = weaponBuffers[cue]?.randomElement(), !weaponVoices.isEmpty else { return }
+            let index = nextWeaponVoice
+            nextWeaponVoice = (index + 1) % weaponVoices.count
+            let node = weaponVoices[index]
+            node.stop()
+            weaponPitch[index].rate = Float.random(in: 0.97...1.03)
+            node.volume = Float(preferences.effectsVolume)
+            node.scheduleBuffer(buffer)
+            node.play()
+            return
+        }
+        guard let buffer = buffers[cue], !voices.isEmpty else { return }
         let node = voices[nextVoice]
         nextVoice = (nextVoice + 1) % voices.count
         let centered = listener + forward * 0.25
@@ -181,6 +228,7 @@ final class GameAudio {
     func pause() {
         confirmation?.stop()
         for voice in voices { voice.stop() }
+        for voice in weaponVoices { voice.stop() }
         for index in droneAssignments.values { droneVoices[index].pause() }
         ambient?.pause()
         tension?.pause()
@@ -191,11 +239,14 @@ final class GameAudio {
         confirmation?.stop()
         confirmation = nil
         for voice in voices { voice.stop() }
+        for voice in weaponVoices { voice.stop() }
         ambient?.stop()
         tension?.stop()
         removeAllDrones()
         engine?.stop()
         voices.removeAll()
+        weaponVoices.removeAll()
+        weaponPitch.removeAll()
         droneVoices.removeAll()
         ambient = nil
         tension = nil
@@ -204,6 +255,7 @@ final class GameAudio {
         musicIntensity = 0.1
         targetIntensity = 0.1
         nextVoice = 0
+        nextWeaponVoice = 0
         if sessionActive {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             sessionActive = false
@@ -238,11 +290,12 @@ final class GameAudio {
         if tension?.isPlaying == false { tension?.play(at: time) }
     }
 
-    private func loadBuffer(_ cue: SoundCue) -> AVAudioPCMBuffer? {
-        guard let url = Bundle.main.url(forResource: cue.rawValue, withExtension: "wav", subdirectory: "Audio")
-                ?? Bundle.main.url(forResource: cue.rawValue, withExtension: "wav"),
+    private func loadBuffer(_ name: String, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Audio")
+                ?? Bundle.main.url(forResource: name, withExtension: "wav"),
               let file = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false),
-              file.processingFormat.sampleRate == format.sampleRate, file.processingFormat.channelCount == 1,
+              file.processingFormat.sampleRate == format.sampleRate,
+              file.processingFormat.channelCount == format.channelCount,
               file.length > 0, file.length <= Int64(UInt32.max),
               let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
         else { return nil }
@@ -252,12 +305,14 @@ final class GameAudio {
         } catch { return nil }
     }
 
-    private func makeBuffer(_ cue: SoundCue) -> AVAudioPCMBuffer? {
+    private func makeBuffer(_ cue: SoundCue, format: AVAudioFormat) -> AVAudioPCMBuffer? {
         let samples = SoundDesign.samples(for: cue)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
-              let channel = buffer.floatChannelData?[0] else { return nil }
+              let channels = buffer.floatChannelData else { return nil }
         buffer.frameLength = AVAudioFrameCount(samples.count)
-        for index in samples.indices { channel[index] = samples[index] }
+        for channelIndex in 0..<Int(format.channelCount) {
+            for index in samples.indices { channels[channelIndex][index] = samples[index] }
+        }
         return buffer
     }
 }

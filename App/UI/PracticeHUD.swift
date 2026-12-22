@@ -267,6 +267,18 @@ struct PracticeHUD: View {
 
     private var weaponControls: some View {
         HStack(alignment: .bottom, spacing: 9) {
+            VStack(spacing: 6) {
+                if match.canToggleBurst {
+                    Button(match.weaponMode) { controller.toggleBurst() }
+                        .font(.caption2.bold()).buttonStyle(.bordered)
+                }
+                Button { controller.switchWeapon() } label: {
+                    Label(match.spareName, systemImage: "arrow.triangle.2.circlepath")
+                        .lineLimit(1).minimumScaleFactor(0.7).font(.caption.bold())
+                        .frame(width: 92, height: 44)
+                        .background(.black.opacity(0.72), in: Capsule())
+                }.accessibilityLabel("Cambia arma").disabled(match.switching)
+            }.disabled(match.paused)
             if !preferences.leftHanded { reloadControl }
             fireControl
             if preferences.leftHanded { reloadControl }

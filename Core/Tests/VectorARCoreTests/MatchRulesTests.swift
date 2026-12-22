@@ -4,14 +4,14 @@ import XCTest
 
 final class MatchRulesTests: XCTestCase {
     func testAmmoCountsWholeShotsAndReloadProgressPauses() {
-        let capacities: [WeaponKind: Int] = [.pulse: 16, .flux: 40, .nova: 5, .arc: 6]
+        let capacities: [WeaponKind: Int] = [.lx1: 20, .smg9: 30, .lxc: 6, .ak762: 30, .ar556: 30, .pdw57: 50, .p9: 17, .m45: 8]
         for (weapon, capacity) in capacities {
             var rules = MatchRules(configuration: MatchConfiguration(weapon: weapon))
             XCTAssertEqual(rules.magazineCapacity, capacity)
             XCTAssertEqual(rules.reloadProgress, 1)
             for remaining in (1...capacity).reversed() {
                 rules.update(deltaTime: 5)
-                if weapon == .nova {
+                if weapon == .lxc {
                     rules.beginCharge()
                     rules.update(deltaTime: weapon.configuration.chargeDuration)
                 }
@@ -166,7 +166,7 @@ final class MatchRulesTests: XCTestCase {
     }
 
     func testProgressiveSurvivalWavesAndPeriodicBoss() throws {
-        var match = MatchRules(configuration: MatchConfiguration(mode: .survival, weapon: .nova))
+        var match = MatchRules(configuration: MatchConfiguration(mode: .survival, weapon: .lxc))
         var kinds: Set<DroneKind> = []
         var counts: [Int] = []
         var bossFound = false
@@ -203,7 +203,7 @@ final class MatchRulesTests: XCTestCase {
     func testWeaponEnergyCooldownAndReloadStopWhilePaused() {
         var match = MatchRules()
         XCTAssertTrue(match.fire())
-        XCTAssertEqual(match.ammoRemaining, 15)
+        XCTAssertEqual(match.ammoRemaining, 19)
         XCTAssertEqual(match.cooldownRemaining, 0.25)
         XCTAssertEqual(match.resolveShot(.miss), .miss)
         match.update(deltaTime: 2, active: false)
@@ -216,52 +216,51 @@ final class MatchRulesTests: XCTestCase {
         XCTAssertGreaterThan(duration, 0)
         XCTAssertFalse(match.canFire)
         match.update(deltaTime: duration, active: false)
-        XCTAssertEqual(match.ammoRemaining, 15)
+        XCTAssertEqual(match.ammoRemaining, 19)
         match.update(deltaTime: duration)
         XCTAssertEqual(match.weaponEnergy, 100)
         XCTAssertTrue(match.canFire)
     }
 
-    func testFluxCanOverheatAndCoolsDownBeforeFiringAgain() {
-        var match = MatchRules(configuration: MatchConfiguration(weapon: .flux))
-        var overheatFrame: Int?
-        var shotFrames: [Int] = []
-        for frame in 0..<240 {
+    func testAutomaticCadenceCarriesFractionalSteps() {
+        var match = MatchRules(configuration: MatchConfiguration(weapon: .smg9))
+        var shots: [Int] = []
+        for tick in 0..<120 {
             if match.fire() {
-                XCTAssertEqual(match.resolveShot(.miss), .miss)
-                shotFrames.append(frame)
+                shots.append(tick)
+                match.resolveShot(.miss)
             }
-            if match.isOverheated { overheatFrame = frame; break }
             match.update(deltaTime: 1.0 / 60)
         }
-        XCTAssertNotNil(overheatFrame)
-        XCTAssertTrue((180..<240).contains(overheatFrame ?? 0))
-        XCTAssertEqual(shotFrames.filter { $0 < 120 }.count, 18)
-        for (previous, next) in zip(shotFrames, shotFrames.dropFirst()) {
-            XCTAssertTrue((6...7).contains(next - previous))
+        XCTAssertEqual(shots.count, 27)
+        for (a, b) in zip(shots, shots.dropFirst()) { XCTAssertTrue((4...5).contains(b - a)) }
+    }
+
+    func testLaserHeatAndRecovery() {
+        var match = MatchRules(configuration: .init(weapon: .lx1))
+        for _ in 0..<20 {
+            if match.fire() { match.resolveShot(.miss) }
+            if match.isOverheated { break }
+            match.update(deltaTime: 0.25)
         }
         XCTAssertTrue(match.isOverheated)
-        XCTAssertEqual(match.heat, 100)
-        match.update(deltaTime: 0.3)
-        XCTAssertFalse(match.canFire)
         match.update(deltaTime: 3)
-        XCTAssertFalse(match.isOverheated)
         XCTAssertTrue(match.canFire)
     }
 
-    func testNovaChargeAndAutomaticReload() {
-        var match = MatchRules(configuration: MatchConfiguration(weapon: .nova))
+    func testLXChargeAndAutomaticReload() {
+        var match = MatchRules(configuration: MatchConfiguration(weapon: .lxc))
         XCTAssertFalse(match.canFire)
         XCTAssertTrue(match.canBeginCharge)
         match.beginCharge()
-        match.update(deltaTime: 0.35)
+        match.update(deltaTime: 0.30)
         XCTAssertEqual(match.charge, 50, accuracy: 0.0001)
         match.update(deltaTime: 2, active: false)
         XCTAssertEqual(match.charge, 50, accuracy: 0.0001)
         match.cancelCharge()
         XCTAssertFalse(match.isCharging)
         XCTAssertEqual(match.charge, 0)
-        for _ in 0..<5 {
+        for _ in 0..<6 {
             match.beginCharge()
             match.update(deltaTime: 0.7)
             XCTAssertTrue(match.fire())
@@ -275,11 +274,11 @@ final class MatchRulesTests: XCTestCase {
         XCTAssertEqual(match.weaponEnergy, 100)
     }
 
-    func testArcRangeAndShieldAbsorption() throws {
-        var match = MatchRules(configuration: MatchConfiguration(weapon: .arc))
+    func testRifleRangeAndShieldAbsorption() throws {
+        var match = MatchRules(configuration: MatchConfiguration(weapon: .ak762))
         let scout = try XCTUnwrap(match.spawnDrone())
         XCTAssertTrue(match.fire())
-        XCTAssertEqual(match.resolveShot(.hit, targetID: scout.id, distance: 9), .miss)
+        XCTAssertEqual(match.resolveShot(.hit, targetID: scout.id, distance: 41), .miss)
         XCTAssertEqual(match.drone(id: scout.id)?.health, scout.health)
         try eliminate(scout, in: &match)
         let sentinel = try XCTUnwrap(match.spawnDrone())
@@ -297,15 +296,14 @@ final class MatchRulesTests: XCTestCase {
             XCTAssertEqual(profile.damage, GameplayTuning().weapon(kind).damage)
             XCTAssertEqual(profile.shotsPerSecond, GameplayTuning().weapon(kind).shotsPerSecond)
             XCTAssertEqual(profile.magazineCapacity, GameplayTuning().weapon(kind).magazineCapacity)
-            if kind != .flux { XCTAssertEqual(profile.heatPerShot, 0) }
+            if kind != .lx1 { XCTAssertEqual(profile.heatPerShot, 0) }
         }
-        XCTAssertEqual(WeaponKind.nova.configuration.blastRadius, 1)
-        XCTAssertEqual(WeaponKind.arc.configuration.pelletCount, 7)
-        XCTAssertEqual(WeaponKind.arc.configuration.damageMultiplier(at: 4), 1)
-        XCTAssertEqual(WeaponKind.arc.configuration.damageMultiplier(at: 8), 0.35, accuracy: 0.0001)
-        XCTAssertEqual(WeaponKind.arc.configuration.damageMultiplier(at: 9), 0)
+        XCTAssertEqual(WeaponKind.lxc.configuration.penetration, 2)
+        XCTAssertEqual(WeaponKind.ak762.configuration.damageMultiplier(at: 4), 1)
+        XCTAssertLessThan(WeaponKind.ak762.configuration.damageMultiplier(at: 30), 1)
+        XCTAssertEqual(WeaponKind.ak762.configuration.damageMultiplier(at: 41), 0)
         var tuning = GameplayTuning()
-        tuning.pulse = WeaponTuning(damage: 40, shotsPerSecond: 10, magazineCapacity: 3)
+        tuning.setWeapon(WeaponTuning(damage: 40, shotsPerSecond: 10, magazineCapacity: 3), for: .lx1)
         tuning.maxActiveDrones = 1
         var match = MatchRules(configuration: MatchConfiguration(mode: .survival), tuning: tuning)
         let scout = try XCTUnwrap(match.spawnDrone())
@@ -319,8 +317,8 @@ final class MatchRulesTests: XCTestCase {
         XCTAssertEqual(match.drone(id: scout.id)?.health, 25)
     }
 
-    func testArcMultiTargetImpactsCountOneShotAndOneHit() throws {
-        var match = MatchRules(configuration: MatchConfiguration(mode: .survival, weapon: .arc))
+    func testMultiTargetImpactsCountOneShotAndOneHit() throws {
+        var match = MatchRules(configuration: MatchConfiguration(mode: .survival, weapon: .ak762))
         let first = try XCTUnwrap(match.spawnDrone())
         let second = try XCTUnwrap(match.spawnDrone())
         let firstRay = ShotImpact(targetID: first.id, damage: 14, distance: 2)
@@ -338,8 +336,8 @@ final class MatchRulesTests: XCTestCase {
         XCTAssertNil(match.resolveShot(.hit, impacts: impacts))
     }
 
-    func testNovaDamagesMultipleTargetsAndIgnoresInvalidImpacts() throws {
-        var match = MatchRules(configuration: MatchConfiguration(mode: .survival, weapon: .nova))
+    func testChargedLaserDamagesMultipleTargetsAndIgnoresInvalidImpacts() throws {
+        var match = MatchRules(configuration: MatchConfiguration(mode: .survival, weapon: .lxc))
         let first = try XCTUnwrap(match.spawnDrone())
         let second = try XCTUnwrap(match.spawnDrone())
         match.beginCharge()
@@ -392,7 +390,7 @@ final class MatchRulesTests: XCTestCase {
     }
 
     func testEarnedBonusesAndCodableResult() throws {
-        var match = MatchRules(configuration: MatchConfiguration(weapon: .nova))
+        var match = MatchRules(configuration: MatchConfiguration(weapon: .lxc))
         for _ in 0..<3 {
             let drone = try XCTUnwrap(match.spawnDrone())
             try eliminate(drone, in: &match)
@@ -424,7 +422,7 @@ final class MatchRulesTests: XCTestCase {
     private func eliminate(_ drone: MatchDrone, in match: inout MatchRules) throws {
         for _ in 0..<30 {
             match.update(deltaTime: 5)
-            if match.configuration.weapon == .nova {
+            if match.configuration.weapon == .lxc {
                 match.beginCharge()
                 match.update(deltaTime: 0.7)
             }

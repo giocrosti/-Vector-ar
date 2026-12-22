@@ -88,7 +88,22 @@ public struct ShotImpact: Sendable, Equatable {
 /// Owns the match clock, equipment, targets and progression. The AR caller is
 /// responsible for placement, line of sight and confirmed impacts.
 public struct MatchRules: Sendable {
-    public let configuration: MatchConfiguration
+    public private(set) var configuration: MatchConfiguration
+    public private(set) var spec: WeaponSpec
+    public var automaticReload = true
+    public private(set) var burstMode = false
+    public private(set) var burstRemaining = 0
+    public private(set) var switchRemaining: Float = 0
+    public private(set) var spare: WeaponKind?
+    public private(set) var pattern = Ballistics.Pattern()
+    public private(set) var shotSpread = SIMD2<Float>.zero
+    public var switchProgress: Float { 1 - abs(2 * switchRemaining / tuning.swapDuration - 1) }
+    private var switchPending = false
+    private var spareAmmo = 0
+    private var spareHeat: Float = 0
+    private var spareOverheated = false
+    private var reloadLength: Float = 0
+    private var chambered = false
     public private(set) var stats = MatchStatistics()
     public private(set) var playerHealth: Float = 100
     public private(set) var playerShield: Float = 0
@@ -129,6 +144,7 @@ public struct MatchRules: Sendable {
     public init(configuration: MatchConfiguration = MatchConfiguration(), tuning: GameplayTuning = GameplayTuning()) {
         let tuning = tuning.validated()
         self.tuning = tuning
+        self.spec = tuning.spec(configuration.weapon)
         ammoRemaining = tuning.weapon(configuration.weapon).magazineCapacity
         var normalized = configuration
         if ![60, 120, 180].contains(normalized.timeLimit) { normalized.timeLimit = 60 }
@@ -165,24 +181,44 @@ public struct MatchRules: Sendable {
         return activeBonuses[.slow] == nil ? 1 : 0.5
     }
 
+    public mutating func equipSpare(_ kind: WeaponKind) {
+        guard configuration.weapon.primary != kind.primary else { return }
+        spare = kind
+        spareAmmo = tuning.weapon(kind).magazineCapacity
+    }
+
+    public mutating func switchWeapon() {
+        guard !isFinished, spare != nil, switchRemaining == 0, !shotPending else { return }
+        cancelCharge()
+        reloadRemaining = 0
+        burstRemaining = 0
+        switchRemaining = tuning.swapDuration
+        switchPending = true
+    }
+
+    public mutating func toggleBurst() {
+        guard spec.burst != nil, burstRemaining == 0 else { return }
+        burstMode.toggle()
+    }
+
     public var canBeginCharge: Bool {
-        !isFinished && !shotPending && reloadRemaining == 0 && !needsReload && configuration.weapon == .nova && !isCharging
+        !isFinished && switchRemaining == 0 && !shotPending && reloadRemaining == 0 && !needsReload && configuration.weapon == .lxc && !isCharging
     }
     public var magazineCapacity: Int { tuning.weapon(configuration.weapon).magazineCapacity }
     public var weaponDamage: Float { tuning.weapon(configuration.weapon).damage }
-    public var weaponEnergy: Float { 100 * Float(ammoRemaining) / Float(magazineCapacity) }
+    public var weaponEnergy: Float { min(100, 100 * Float(ammoRemaining) / Float(magazineCapacity)) }
     public var needsReload: Bool { ammoRemaining == 0 }
     public var reloadProgress: Float {
         guard reloadRemaining > 0 else { return 1 }
-        return max(0, 1 - reloadRemaining / configuration.weapon.configuration.reloadDuration)
+        return max(0, 1 - reloadRemaining / reloadLength)
     }
 
     public var canFire: Bool {
-        weaponReady && (configuration.weapon != .nova || charge >= 100)
+        weaponReady && (configuration.weapon != .lxc || charge >= 100)
     }
 
     private var weaponReady: Bool {
-        !isFinished && !shotPending && cooldownRemaining == 0 && reloadRemaining == 0 && !isOverheated &&
+        !isFinished && switchRemaining == 0 && !shotPending && cooldownRemaining == 0 && reloadRemaining == 0 && !isOverheated &&
             !needsReload
     }
 
@@ -238,6 +274,21 @@ public struct MatchRules: Sendable {
         guard active, !isFinished, deltaTime.isFinite, deltaTime > 0 else { return }
         let delta = min(deltaTime, remainingTime ?? deltaTime)
         stats.elapsed += delta
+        pattern.update(dt: delta, spec: spec)
+        switchRemaining = max(0, switchRemaining - delta)
+        if switchPending, switchRemaining <= tuning.swapDuration / 2, let incoming = spare {
+            switchPending = false
+            spare = configuration.weapon
+            configuration.weapon = incoming
+            spec = tuning.spec(incoming)
+            (ammoRemaining, spareAmmo) = (spareAmmo, ammoRemaining)
+            (heat, spareHeat) = (spareHeat, heat)
+            (isOverheated, spareOverheated) = (spareOverheated, isOverheated)
+            pattern = .init()
+            cooldownRemaining = 0
+            cooldownOvershoot = 0
+            if needsReload && automaticReload { startReload() }
+        }
         intermission = max(0, intermission - delta)
         if cooldownRemaining > 0 {
             let next = cooldownRemaining - delta
@@ -246,13 +297,13 @@ public struct MatchRules: Sendable {
         } else {
             cooldownOvershoot = 0
         }
-        let weapon = configuration.weapon.configuration
+        let weapon = spec
         heat = max(0, heat - weapon.heatRecoveryPerSecond * delta)
         if heat <= 35 { isOverheated = false }
         if reloadRemaining > 0 {
             let next = reloadRemaining - delta
             reloadRemaining = next > 0.000001 ? next : 0
-            if reloadRemaining == 0 { ammoRemaining = magazineCapacity }
+            if reloadRemaining == 0 { ammoRemaining = magazineCapacity + (chambered ? 1 : 0) }
         }
         if isCharging {
             charge = min(100, charge + (delta / weapon.chargeDuration) * 100)
@@ -281,21 +332,28 @@ public struct MatchRules: Sendable {
     }
 
     @discardableResult
-    public mutating func fire() -> Bool {
+    public mutating func fire(aiming: Bool = false) -> Bool {
         guard canFire else { return false }
-        let weapon = configuration.weapon.configuration
+        let weapon = spec
+        shotSpread = pattern.shot(spec: spec, aiming: aiming, limit: tuning.recoilCap)
+        if burstMode, case .burst(let count) = spec.burst {
+            burstRemaining = burstRemaining == 0 ? count - 1 : burstRemaining - 1
+        }
         shotPending = true
         stats.shots += 1
         ammoRemaining -= 1
         let period = 1 / tuning.weapon(configuration.weapon).shotsPerSecond
         // Carry the fractional frame from an automatic cooldown into the next
         // one. Waiting at least one extra step clears this carry in update().
-        cooldownRemaining = period - (configuration.weapon == .flux ? cooldownOvershoot : 0)
+        cooldownRemaining = period - (spec.mode == .auto ? cooldownOvershoot : 0)
         cooldownOvershoot = 0
         heat = min(100, heat + weapon.heatPerShot)
         if heat >= 100 { isOverheated = true }
         cancelCharge()
-        if needsReload { reloadRemaining = weapon.reloadDuration }
+        if needsReload {
+            burstRemaining = 0
+            if automaticReload { startReload() }
+        }
         return true
     }
 
@@ -309,7 +367,7 @@ public struct MatchRules: Sendable {
     public mutating func resolveShot(_ result: ShotResult, targetID: Int? = nil, distance: Float? = nil) -> ShotResolution? {
         let impacts: [ShotImpact]
         if let targetID, let distance {
-            let damage = weaponDamage * configuration.weapon.configuration.damageMultiplier(at: distance)
+            let damage = weaponDamage * spec.damageMultiplier(at: distance)
             impacts = [ShotImpact(targetID: targetID, damage: damage, distance: distance)]
         } else {
             impacts = []
@@ -327,7 +385,7 @@ public struct MatchRules: Sendable {
             stats.combo = 0
             return result == .blocked ? .blocked : .miss
         }
-        let weapon = configuration.weapon.configuration
+        let weapon = spec
         let validImpacts = impacts.filter { impact in
             impact.damage.isFinite && impact.damage > 0 && impact.distance.isFinite && impact.distance >= 0 &&
                 impact.distance <= weapon.range && drones.contains { $0.id == impact.targetID }
@@ -346,9 +404,9 @@ public struct MatchRules: Sendable {
         var destroyed = false
         for impact in validImpacts {
             guard let index = drones.firstIndex(where: { $0.id == impact.targetID }) else { continue }
-            let absorbed = min(drones[index].shield, impact.damage)
+            let absorbed = min(drones[index].shield, impact.damage * spec.shieldMultiplier)
             drones[index].shield -= absorbed
-            drones[index].health = max(0, drones[index].health - (impact.damage - absorbed))
+            drones[index].health = max(0, drones[index].health - (impact.damage - absorbed / spec.shieldMultiplier))
             if drones[index].health > 0 { continue }
 
             destroyed = true
@@ -370,9 +428,17 @@ public struct MatchRules: Sendable {
     }
 
     public mutating func reload() {
-        guard !isFinished, reloadRemaining == 0, ammoRemaining < magazineCapacity else { return }
+        guard !isFinished, switchRemaining == 0, reloadRemaining == 0,
+              ammoRemaining < magazineCapacity + (spec.chamber ? 1 : 0) else { return }
+        startReload()
+    }
+
+    private mutating func startReload() {
         cancelCharge()
-        reloadRemaining = configuration.weapon.configuration.reloadDuration
+        burstRemaining = 0
+        chambered = ammoRemaining > 0 && spec.chamber
+        reloadLength = ammoRemaining > 0 ? spec.tacticalReload : spec.reloadDuration
+        reloadRemaining = reloadLength
     }
 
     @discardableResult
