@@ -42,7 +42,7 @@ Il coordinatore principale usa GPT-6.2 Sol a impegno medio. Quando conviene dele
 - `App` contiene composizione SwiftUI e metadati. I moduli AR, ricostruzione, fisica, navigazione, AI, modalità, rendering, audio, haptics, rete, persistenza e diagnostica sono da introdurre progressivamente.
 - Il servizio Bonjour previsto è `vector-ar`, da mantenere coerente con `ProjectIdentity` e `Info.plist`. Il bundle identifier provvisorio è `it.vectorar.game`.
 - Compilazione manuale su GitHub Actions con macOS 15 e Xcode 16.4. Build Release per iphoneos arm64, firma disabilitata, artefatti temporanei. Nessun segreto Apple, profilo o entitlement a pagamento nel codice.
-- Lo spazio sconosciuto è attraversabile. Solo mesh e barriere bloccano movimento e raggi. La griglia orienta le scelte di navigazione e certifica i punti di raccolta.
+- Lo spazio sconosciuto resta attraversabile durante la navigazione ordinaria con controlli di collisione. Per la comparsa di un drone, i salti Phantom e i punti di raccolta occorre un volume osservato libero. Le celle occupate possono interrompere anche la linea di vista e i proiettili nemici.
 - La griglia `ScanOccupancyGrid` registra solo voxel attraversati da raggi di profondità validi e superfici osservate. Le evidenze occupate prevalgono e impediscono di inferire spazio libero dietro di esse. Le coordinate sono espresse in metri nel sistema globale AR. La copertura è il rapporto tra voxel osservati e voxel del volume d'arena; il volume libero è la misura dei voxel liberi osservati.
 - `ArenaCollision` è il motore matematico indipendente. Ogni mesh AR aggiorna il proprio collider triangolare in coordinate globali. Il movimento richiede l'intero volume della sfera e del margine libero da mesh, con collisione continua contro facce e spigoli. Per i colpi il raggio è verificato fino alla prima superficie del bersaglio con tolleranza conservativa. Le barriere virtuali sono collider solidi.
 - L’avvio rapido richiede tracking normale. La simulazione si congela durante una perdita breve e passa in pausa oltre due secondi o oltre mezzo metro fuori arena. Le entità restano presenti.
@@ -75,7 +75,7 @@ Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orien
 
 - Fase 1. Risoluzione separata tra bersagli e superfici, raggio di tiro indipendente dal movimento, assistenza in mira e Phantom colpibile. Le tarature aggiuntive usano controlli con limiti e valori predefiniti per i profili precedenti.
 
-- Fase 2. Volo e schivate configurabili per tipo, sosta durante attacco e dopo il tiro, ingresso preferenziale davanti al giocatore e salti Phantom entro il campo visivo. La difficoltà e il numero di ondata scalano la velocità una volta sola.
+- Fase 2. Volo e schivate configurabili per tipo, sosta durante attacco e dopo il tiro, ingresso e salti Phantom vincolati al campo visivo dalla 0.13.2. La difficoltà e il numero di ondata scalano la velocità una volta sola.
 
 - Fase 3. La vita visiva comprende scudo e scafo. Numeri e barre derivano dalle differenze effettive prima e dopo il tiro. Il contraccolpo passa dalla verifica geometrica e la caduta conserva il modello senza bersaglio attivo.
 
@@ -86,3 +86,7 @@ Solo sul simulatore la stanza virtuale proietta con Core Graphics i volumi orien
 ## Copertura LiDAR · 0.13.1
 
 La mesh RealityKit resta attiva. In AR, DepthCoverFrame legge una sola volta per timestamp profondità e confidenza nel riferimento nativo della camera. CoverDepth usa una mediana locale e converte la profondità assiale in distanza lungo il raggio. Per la vista e i colpi del giocatore prevale la superficie più vicina. La hitbox ingrandita e la tolleranza non superano una copertura davanti al volume visivo. La perdita di vista del centro interrompe la carica o la raffica anche quando resta visibile un bordo. DroneCoverMask integra la mesh con geometria locale di sola occlusione, senza collider. La profondità non modifica griglia, sicurezza o collisioni di movimento. La stanza virtuale continua a usare le query della scena senza dati AR.
+
+## Comparsa e fuoco · 0.13.2
+
+In AR la griglia deve certificare la sfera del drone. Il centro e gli otto punti della sagoma devono essere inquadrati con margine, con profondità affidabile oltre il drone e raggi liberi in entrambe le direzioni. Distanza iniziale e di salto tra 2 e 4 m. In caso di attesa, il worker campiona più fittamente la zona centrale al prossimo aggiornamento. Il controllo precede MatchRules.spawnDrone per evitare di consumare la quota di ondata. Il fuoco richiede conferma attuale della profondità verso il centro oltre ai controlli su mesh e griglia. La stanza virtuale usa proiezione e griglia sintetiche.

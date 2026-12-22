@@ -1,5 +1,11 @@
 # Problemi noti e verifiche aperte
 
+## 0.13.2 · Attesa di spazio libero
+
+Nella [prima prova completa](https://github.com/giocrosti/-Vector-ar/actions/runs/51042523187) il tredicesimo tocco sul bersaglio mobile non ha prodotto uno sparo dopo 12/12 centri, con bersaglio pronto. Prolungare la pressione nella versione precedente non ha eliminato il problema. Il tasto delle semiautomatiche usa ora direttamente touchDown, indipendente dal rilascio del gesto precedente. Verificare anche sul telefono.
+
+Nella 0.13.1 il posizionamento poteva usare settori posteriori e celle sconosciute. La 0.13.2 rinvia la comparsa in mancanza di evidenza. Un ambiente molto stretto o una parete oltre la portata di profondità adottata possono prolungare l’attesa. Inquadrare una zona libera con una superficie di fondo rilevabile. Verificare su iPhone soprattutto bordi dei mobili, aperture e passaggio tra stanze. Il contatore `spawn.waitingForVisibleSpace` registra i tentativi senza posizione valida con griglia disponibile.
+
 ## 0.13.1 · Copertura reale da verificare
 
 Il primo [test UI](https://github.com/giocrosti/-Vector-ar/actions/runs/51009546427) si è fermato a 3/3 dopo il quarto tocco sintetico. Lo stato era pronto e il contatore era rimasto a tre spari. Il test ora usa una pressione di 0,18 s per attraversare più frame del gesto di tiro, senza ripetere gli input o cambiare le soglie. Dopo un annullamento per indisponibilità del runner macOS, la [verifica completa](https://github.com/giocrosti/-Vector-ar/actions/runs/51015587971) ha superato tutti i test. Verificare anche i tocchi rapidi su iPhone.

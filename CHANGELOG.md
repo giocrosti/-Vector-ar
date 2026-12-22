@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.2 · Build 22 per iPhone
+
+- Il pulsante di fuoco delle semiautomatiche registra la pressione iniziale anche sotto carico.
+
+- I droni compaiono tra 2 e 4 m nello spazio libero già osservato, con margine dai bordi dello schermo. Anche il salto del Phantom rispetta queste condizioni.
+- Se manca un punto valido, il gioco attende e aumenta il dettaglio del campionamento centrale. Resta disponibile l’avvio senza scansione preventiva.
+- Il fuoco nemico richiede una misura attuale di profondità oltre il bersaglio e la linea libera nei due sensi. La griglia intercetta ulteriori ostacoli sul percorso dei colpi.
+
 ## 0.13.1 · Build 21 per iPhone
 
 - Il gioco combina la mesh con la profondità LiDAR corrente per nascondere i droni dietro i mobili, anche parzialmente. Modello e indicatori spariscono dietro una copertura completa.

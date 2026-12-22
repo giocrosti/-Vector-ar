@@ -1,4 +1,5 @@
 ﻿import SwiftUI
+import UIKit
 import VectorARCore
 
 struct PracticeHUD: View {
@@ -308,7 +309,24 @@ struct PracticeHUD: View {
         if pressing { pressing = false; controller.endFire() }
     }
 
-    private var fireControl: some View {
+    @ViewBuilder private var fireControl: some View {
+        if match.semiAutomatic {
+            // A single round does not need the drag gesture's held/release state.
+            ZStack {
+                fireLabel.accessibilityHidden(true).allowsHitTesting(false)
+                SingleShotControl(ammo: match.ammo, fire: { controller.fire() })
+                    .frame(width: 88, height: 88)
+            }
+        } else {
+            fireLabel
+                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in beginFiring() }.onEnded { _ in stopFiring() })
+                .accessibilityElement(children: .ignore)
+                .accessibilityValue("\(match.ammo) colpi")
+                .accessibilityAddTraits(.isButton).accessibilityLabel("Spara").accessibilityAction { controller.fire() }
+        }
+    }
+
+    private var fireLabel: some View {
         VStack(spacing: 4) {
             Image(systemName: "scope").font(.system(size: 26, weight: .semibold))
             Text("FUOCO").font(.system(size: 12, weight: .black))
@@ -321,10 +339,6 @@ struct PracticeHUD: View {
         .scaleEffect(pressing && !reduced ? 0.94 : 1)
         .animation(reduced ? nil : .easeOut(duration: 0.1), value: pressing)
         .contentShape(Circle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in beginFiring() }.onEnded { _ in stopFiring() })
-        .accessibilityElement(children: .ignore)
-        .accessibilityValue("\(match.ammo) colpi")
-        .accessibilityAddTraits(.isButton).accessibilityLabel("Spara").accessibilityAction { controller.fire() }
     }
 
     private var resultPanel: some View {
@@ -445,5 +459,42 @@ private struct DamageIndicator: View {
                 }
             }
         }
+    }
+}
+
+/// Forward touch-down immediately, even when the AR scene is rendering slowly.
+/// VoiceOver activation sends one round through the same entry point.
+private struct SingleShotControl: UIViewRepresentable {
+    let ammo: Int
+    let fire: () -> Void
+
+    final class Trigger: UIButton {
+        var shoot: (() -> Void)?
+        override var isHighlighted: Bool {
+            didSet { backgroundColor = isHighlighted ? .white.withAlphaComponent(0.16) : .clear }
+        }
+
+        @objc func pressed() { shoot?() }
+
+        override func accessibilityActivate() -> Bool {
+            pressed()
+            return true
+        }
+    }
+
+    func makeUIView(context: Context) -> Trigger {
+        let button = Trigger(frame: .zero)
+        button.addTarget(button, action: #selector(Trigger.pressed), for: .touchDown)
+        button.layer.cornerRadius = 44
+        button.isAccessibilityElement = true
+        button.accessibilityLabel = "Spara"
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentHuggingPriority(.defaultLow, for: .vertical)
+        return button
+    }
+
+    func updateUIView(_ button: Trigger, context: Context) {
+        button.shoot = fire
+        button.accessibilityValue = "\(ammo) colpi"
     }
 }

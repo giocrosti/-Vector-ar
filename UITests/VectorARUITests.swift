@@ -106,8 +106,7 @@ final class VectorARUITests: XCTestCase {
                 XCTAssertEqual(reticle.frame.midY, app.frame.midY, accuracy: 2)
             }
             // read() returns only after reload and cooldown have completed.
-            // Spara uses DragGesture(minimumDistance: 0). Keep the contact
-            // across render frames on a loaded simulator, once per shot.
+            // One physical press for each round. Never retry a missed input.
             fire.press(forDuration: 0.18)
             let current = try read(count)
             if previous[3] == current[3] && current[2] < previous[2] { lostHealth = true }

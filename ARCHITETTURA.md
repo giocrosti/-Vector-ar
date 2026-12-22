@@ -58,7 +58,7 @@
 ## Evoluzione prevista
 
 - ARKit e RealityKit saranno confinati ai moduli che gestiscono sessione, ricostruzione e rendering. La matematica, il modello di occupazione, le collisioni e la navigazione risiederanno in moduli indipendenti.
-- Lo spazio sconosciuto è attraversabile per movimento, spawn e tiro. Solo mesh e barriere interrompono i raggi. Le raccolte richiedono spazio osservato libero.
+- La navigazione ordinaria conserva le verifiche di movimento anche nello spazio sconosciuto. Le raccolte, la comparsa e i salti dei droni richiedono volume osservato libero. DroneEntry verifica la sagoma inquadrata e la profondità corrente. Il fuoco nemico richiede anche il passaggio libero verso la camera e dal lato opposto. Le celle occupate bloccano la linea di vista e i proiettili nemici.
 - Occlusione, collisioni continue e verifica dei colpi saranno sistemi separati con test mirati.
 - Il multiplayer è rinviato. Quando verrà richiesto, potrà riutilizzare i modelli e le configurazioni del Core; richiederà coordinate calibrate e host autorevole.
 

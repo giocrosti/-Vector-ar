@@ -59,6 +59,7 @@ struct PracticeSnapshot: Equatable {
     var damageIndicators: [DroneDamageIndicator] = []
     var incomingShots = 0
     var attackWarning = false
+    var semiAutomatic = true
     var weaponMode = "Tiro singolo"
     var overheated = false
     var bonusName: String?
@@ -302,6 +303,8 @@ final class PracticeSession {
     /// Also used by the accessibility action, which can charge LX-C without a hold gesture.
     func fire() {
         guard state.active, !state.paused, !rules.isFinished else { return }
+        guard !blockedInput, rules.switchRemaining == 0 else { return }
+        if rules.needsReload { feedback(.emptyClick); return }
         if rules.configuration.weapon == .lxc && !rules.canFire {
             guard rules.canBeginCharge else { return }
             accessibilityCharge = true
@@ -1004,6 +1007,7 @@ final class PracticeSession {
         state.spareName = rules.spare?.label ?? ""
         state.switching = rules.switchRemaining > 0
         state.canToggleBurst = rules.spec.burst != nil
+        state.semiAutomatic = rules.spec.mode == .semi
         state.weaponMode = switch rules.spec.mode {
         case .semi: "Tiro singolo"
         case .auto: rules.burstMode ? "Raffica ×3" : "Automatico"
