@@ -77,6 +77,7 @@ final class ScanController: ObservableObject {
 
     fileprivate func connect(_ view: ARView) {
         self.view = view
+        DroneVisual.prewarm()
         debugRenderer.connect(view)
         if virtual {
             room = VirtualRoom(view: view)

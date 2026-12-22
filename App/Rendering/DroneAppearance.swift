@@ -43,7 +43,8 @@ final class DroneAppearance {
         shield = model.findEntity(named: "shield")
         ripple = model.findEntity(named: "shieldRipple")
         if radius != nil {
-            marks = DroneDamageMarks(model: model, radius: tuning.damageMarkSize, coolingDuration: tuning.scorchDuration)
+            marks = DroneDamageMarks(model: model, radius: tuning.damageMarkSize, coolingDuration: tuning.scorchDuration,
+                                     originalHullBounds: DroneVisual.hullBounds(for: model))
         } else {
             marks = nil
         }

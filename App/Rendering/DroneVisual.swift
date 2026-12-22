@@ -2,80 +2,120 @@
 import VectorARCore
 import UIKit
 import simd
+import os
 
 @MainActor
 enum DroneVisual {
     private static var templates: [DroneKind: Entity] = [:]
+    private static var originalHullBounds: [DroneKind: [BoundingBox]] = [:]
+    private static let logger = Logger(subsystem: "it.vectorar.game", category: "DroneMeshes")
     private static weak var previewModel: Entity?
     private static var previewAppearance: DroneAppearance?
+
+    private struct Finish {
+        let name: String
+        let material: PhysicallyBasedMaterial
+    }
 
     static func makeScout() -> Entity { make(.scout) }
 
     /// Meshes and materials are built once per model, then shared by clones.
     static func make(_ kind: DroneKind) -> Entity {
-        if let template = templates[kind] { return template.clone(recursive: true) }
+        template(for: kind).clone(recursive: true)
+    }
+
+    static func prewarm() {
+        for kind in DroneKind.allCases { _ = template(for: kind) }
+    }
+
+    static func hullBounds(for model: Entity) -> [BoundingBox]? {
+        guard let kind = DroneKind(rawValue: model.name) else { return nil }
+        return originalHullBounds[kind]
+    }
+
+    private static func template(for kind: DroneKind) -> Entity {
+        if let template = templates[kind] { return template }
         let template = build(kind)
         templates[kind] = template
-        return template.clone(recursive: true)
+        #if !targetEnvironment(simulator)
+        let count = visibleModelCount(template)
+        logger.info("Drone \(kind.rawValue, privacy: .public): \(count) visible model entities")
+        if count > 15 {
+            logger.warning("Drone \(kind.rawValue, privacy: .public) exceeds the 15-model budget")
+        }
+        #endif
+        return template
+    }
+
+    private static func visibleModelCount(_ entity: Entity) -> Int {
+        guard entity.isEnabled else { return 0 }
+        let count = entity.components[ModelComponent.self] == nil ? 0 : 1
+        return entity.children.reduce(count) { $0 + visibleModelCount($1) }
     }
 
     private static func build(_ kind: DroneKind) -> Entity {
         let root = Entity()
         root.name = kind.rawValue
-        let silver = material(UIColor(red: 0.43, green: 0.48, blue: 0.54, alpha: 1), metallic: 0.88, roughness: 0.23)
-        let armor = material(UIColor(red: 0.12, green: 0.15, blue: 0.19, alpha: 1), metallic: 0.58, roughness: 0.40)
-        let carbon = material(UIColor(red: 0.045, green: 0.055, blue: 0.07, alpha: 1), metallic: 0.25, roughness: 0.52)
+        let silver = Finish(name: "silver", material: material(UIColor(red: 0.43, green: 0.48, blue: 0.54, alpha: 1), metallic: 0.88, roughness: 0.23))
+        let armor = Finish(name: "armor", material: material(UIColor(red: 0.12, green: 0.15, blue: 0.19, alpha: 1), metallic: 0.58, roughness: 0.40))
+        let carbon = Finish(name: "carbon", material: material(UIColor(red: 0.045, green: 0.055, blue: 0.07, alpha: 1), metallic: 0.25, roughness: 0.52))
         let tint: UIColor = switch kind {
         case .scout: UIColor(red: 1, green: 0.55, blue: 0.12, alpha: 1)
         case .sentinel: UIColor(red: 1, green: 0.30, blue: 0.08, alpha: 1)
         case .titan: UIColor(red: 1, green: 0.13, blue: 0.08, alpha: 1)
         case .phantom: UIColor(red: 0.66, green: 0.28, blue: 1, alpha: 1)
         }
-        let edge = material(tint, metallic: 0.58, roughness: 0.29)
-        let glow = material(tint, metallic: 0.1, roughness: 0.26, emission: 3.2)
-        let lens = material(UIColor(red: 1, green: 0.92, blue: 0.76, alpha: 1), metallic: 0,
-                            roughness: 0.21, emission: 2.4)
+        let edge = Finish(name: "edge", material: material(tint, metallic: 0.58, roughness: 0.29))
+        let glow = Finish(name: "glow", material: material(tint, metallic: 0.1, roughness: 0.26, emission: 3.2))
+        let lens = Finish(name: "lens", material: material(UIColor(red: 1, green: 0.92, blue: 0.76, alpha: 1), metallic: 0,
+                            roughness: 0.21, emission: 2.4))
 
-        func box(_ size: SIMD3<Float>, at point: SIMD3<Float>, _ finish: any Material,
-                 yaw: Float = 0, pitch: Float = 0, corner: Float = 0.006, detail: Bool = false) {
-            let entity = ModelEntity(mesh: .generateBox(size: size, cornerRadius: corner), materials: [finish])
-            entity.position = point
-            entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0])
-            if detail { entity.name = "detail" }
+        var hullGroups: [String: [ModelEntity]] = [:]
+        var details: [ModelEntity] = []
+
+        func hullPart(_ mesh: MeshResource, _ finish: Finish, detail: Bool = false) -> ModelEntity {
+            let entity = ModelEntity(mesh: mesh, materials: [finish.material])
+            if detail {
+                entity.name = "detail"
+                details.append(entity)
+            } else {
+                hullGroups[finish.name, default: []].append(entity)
+            }
             root.addChild(entity)
+            return entity
         }
 
-        func ellipsoid(_ size: SIMD3<Float>, at point: SIMD3<Float>, _ finish: any Material) {
-            let entity = ModelEntity(mesh: .generateSphere(radius: 1), materials: [finish])
+        func box(_ size: SIMD3<Float>, at point: SIMD3<Float>, _ finish: Finish,
+                 yaw: Float = 0, pitch: Float = 0, corner: Float = 0.006, detail: Bool = false) {
+            let entity = hullPart(.generateBox(size: size, cornerRadius: corner), finish, detail: detail)
+            entity.position = point
+            entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0])
+        }
+
+        func ellipsoid(_ size: SIMD3<Float>, at point: SIMD3<Float>, _ finish: Finish) {
+            let entity = hullPart(.generateSphere(radius: 1), finish)
             entity.scale = size * 0.5
             entity.position = point
-            root.addChild(entity)
         }
 
         func barrel(at point: SIMD3<Float>, radius: Float, length: Float) {
-            let casing = ModelEntity(mesh: .generateCylinder(height: length, radius: radius), materials: [silver])
+            let casing = hullPart(.generateCylinder(height: length, radius: radius), silver)
             casing.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
             casing.position = point
-            root.addChild(casing)
-            let aperture = ModelEntity(mesh: .generateCylinder(height: 0.007, radius: radius * 0.75), materials: [carbon])
+            let aperture = hullPart(.generateCylinder(height: 0.007, radius: radius * 0.75), carbon)
             aperture.orientation = casing.orientation
             aperture.position = point - SIMD3(0, 0, length * 0.51)
-            root.addChild(aperture)
-            let emitter = ModelEntity(mesh: .generateSphere(radius: radius * 0.45), materials: [glow])
+            let emitter = hullPart(.generateSphere(radius: radius * 0.45), glow)
             emitter.position = aperture.position - SIMD3(0, 0, 0.004)
-            root.addChild(emitter)
         }
 
         func thruster(at point: SIMD3<Float>, radius: Float, height: Float, index: Int) {
-            let shell = ModelEntity(mesh: .generateCylinder(height: height, radius: radius * 1.18), materials: [silver])
+            let shell = hullPart(.generateCylinder(height: height, radius: radius * 1.18), silver)
             shell.position = point
-            root.addChild(shell)
-            let band = ModelEntity(mesh: .generateCylinder(height: height * 0.24, radius: radius * 1.22), materials: [glow])
+            let band = hullPart(.generateCylinder(height: height * 0.24, radius: radius * 1.22), glow)
             band.position = point - SIMD3(0, height * 0.32, 0)
-            root.addChild(band)
-            let recess = ModelEntity(mesh: .generateCylinder(height: 0.005, radius: radius * 1.05), materials: [carbon])
+            let recess = hullPart(.generateCylinder(height: 0.005, radius: radius * 1.05), carbon)
             recess.position = point + SIMD3(0, height * 0.51, 0)
-            root.addChild(recess)
 
             let rotor = Entity()
             rotor.name = "rotor\(index)"
@@ -86,16 +126,19 @@ enum DroneVisual {
             rotor.addChild(disk)
             var bladeMaterial = UnlitMaterial(color: UIColor(white: 0.85, alpha: 1))
             bladeMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.35))
+            var blades: [ModelEntity] = []
             for bladeIndex in 0..<3 {
                 let angle = Float(bladeIndex) * 2 * .pi / 3
                 let blade = ModelEntity(mesh: .generateBox(size: [radius * 0.88, 0.002, radius * 0.22], cornerRadius: 0.001), materials: [bladeMaterial])
                 blade.position = [cos(angle) * radius * 0.50, 0.002, sin(angle) * radius * 0.50]
                 blade.orientation = simd_quatf(angle: -angle + 0.42, axis: [0, 1, 0])
                 rotor.addChild(blade)
+                blades.append(blade)
             }
-            let hub = ModelEntity(mesh: .generateSphere(radius: radius * 0.23), materials: [edge])
+            let hub = ModelEntity(mesh: .generateSphere(radius: radius * 0.23), materials: [edge.material])
             hub.scale = [1, 0.42, 1]
             rotor.addChild(hub)
+            DroneMeshBatch.merge([[disk], blades, [hub]], in: rotor)
             root.addChild(rotor)
 
             let exhaust = Entity()
@@ -185,6 +228,14 @@ enum DroneVisual {
             }
             barrel(at: [0, -0.018, -0.099], radius: 0.011, length: 0.052)
         }
+        // Keep the original primitive bounds used for hit marks before batching.
+        originalHullBounds[kind] = root.children.filter { $0 is ModelEntity && $0.name != "detail" }.map {
+            $0.visualBounds(recursive: false, relativeTo: root)
+        }
+        let hullBatches = hullGroups.keys.sorted().compactMap { hullGroups[$0] }
+        DroneMeshBatch.merge(hullBatches, in: root)
+        // Vents retain their independent visibility switch for the performance profiles.
+        DroneMeshBatch.merge([details], in: root, name: "detail")
         if kind.configuration.shield > 0 { addShield(to: root, radius: kind.configuration.radius * 1.06) }
         addSmoke(to: root)
         addDamageSparks(to: root)
@@ -246,13 +297,16 @@ enum DroneVisual {
         var line = UnlitMaterial(color: blue)
         line.blending = .transparent(opacity: .init(floatLiteral: 0.56))
         let segmentMesh = MeshResource.generateBox(size: [radius * 0.30, 0.009, 0.008], cornerRadius: 0.002)
+        var segments: [ModelEntity] = []
         for index in 0..<18 {
             let angle = Float(index) * 2 * .pi / 18
             let segment = ModelEntity(mesh: segmentMesh, materials: [line])
             segment.position = [sin(angle) * radius, 0, cos(angle) * radius]
             segment.orientation = simd_quatf(angle: angle, axis: [0, 1, 0])
             shield.addChild(segment)
+            segments.append(segment)
         }
+        DroneMeshBatch.merge([segments], in: shield)
         root.addChild(shield)
 
         let ripple = Entity()
@@ -260,6 +314,7 @@ enum DroneVisual {
         let bright = UnlitMaterial(color: UIColor(red: 0.76, green: 0.98, blue: 1, alpha: 1))
         let ringRadius = radius * 0.28
         let arc = MeshResource.generateBox(size: [ringRadius, 0.009, 0.006], cornerRadius: 0.002)
+        var arcs: [ModelEntity] = []
         for index in 0..<6 {
             let angle = (Float(index) + 0.5) * 2 * .pi / 6
             let segment = ModelEntity(mesh: arc, materials: [bright])
@@ -267,7 +322,9 @@ enum DroneVisual {
             segment.position = [cos(angle) * apothem, sin(angle) * apothem, 0]
             segment.orientation = simd_quatf(angle: angle + .pi / 2, axis: [0, 0, 1])
             ripple.addChild(segment)
+            arcs.append(segment)
         }
+        DroneMeshBatch.merge([arcs], in: ripple)
         ripple.isEnabled = false
         root.addChild(ripple)
     }

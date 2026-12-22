@@ -16,11 +16,11 @@ final class DroneDamageMarks {
     private var marks: [Mark] = []
     private var next = 0
 
-    init(model: Entity, radius: Float, coolingDuration: Float) {
+    init(model: Entity, radius: Float, coolingDuration: Float, originalHullBounds: [BoundingBox]? = nil) {
         self.coolingDuration = coolingDuration
         // The swept shot can arrive outside the cosmetic hull. Cache the bounds
         // of its visible solid parts before adding decals or other effects.
-        hull = model.children.filter { $0 is ModelEntity && $0.name != "detail" }.map {
+        hull = originalHullBounds ?? model.children.filter { $0 is ModelEntity && $0.name != "detail" }.map {
             $0.visualBounds(recursive: false, relativeTo: model)
         }
         let sootMesh = MeshResource.generateCylinder(height: 0.001, radius: radius)
